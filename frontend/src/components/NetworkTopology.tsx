@@ -11,6 +11,7 @@ import topologyService, {
   Severity,
   ZONES,
   ZONE_ORDER,
+  ZoneId,
   buildGraph,
   EdgeAnalytics,
   BaselineConnection,
@@ -146,9 +147,10 @@ const NetworkTopology: React.FC<NetworkTopologyProps> = ({ embedded = false }) =
   const networkRef = useRef<Network | null>(null);
   const nodesDsRef = useRef<DataSet<any> | null>(null);
   const edgesDsRef = useRef<DataSet<any> | null>(null);
-  // Tracks the viewMode the live network was last built with, so a data-only
-  // rebuild (filter/time change) can preserve the user's zoom/pan.
-  const prevViewModeRef = useRef<ViewMode | null>(null);
+  // Tracks the layout kind the live network was last built with (overview vs a
+  // detail viewMode), so a data-only rebuild can preserve the user's zoom/pan
+  // but switching layout kind legitimately re-frames.
+  const prevLayoutKeyRef = useRef<string | null>(null);
 
   const [user, setUser] = useState<User | undefined>(undefined);
   const [rawData, setRawData] = useState<TopologyRawData | null>(null);
@@ -179,6 +181,11 @@ const NetworkTopology: React.FC<NetworkTopologyProps> = ({ embedded = false }) =
   const [showUnknownOnly, setShowUnknownOnly] = useState<boolean>(false);
   const [isRefreshing, setIsRefreshing] = useState<boolean>(false);
   const [viewMode, setViewMode] = useState<ViewMode>('purdue');
+  // Dragos/Claroty-style map: default to a zone-aggregated OVERVIEW (one node
+  // per IEC 62443 zone, flows bundled into conduits) instead of a hairball of
+  // every endpoint. Clicking a zone focuses its devices (progressive disclosure).
+  const [overviewMode, setOverviewMode] = useState<boolean>(true);
+  const [focusZone, setFocusZone] = useState<ZoneId | null>(null);
   // Deception coverage keyed by device IP - drives the green/red ring overlay.
   const [coverageByIp, setCoverageByIp] = useState<Map<string, NodeDeception>>(new Map());
   const [cloningIp, setCloningIp] = useState<string | null>(null);
@@ -348,6 +355,58 @@ const NetworkTopology: React.FC<NetworkTopologyProps> = ({ embedded = false }) =
     return { ...graph, nodes, edges };
   }, [graph, severityFilter, levelFilter, protocolFilter, showUnknownOnly]);
 
+  // --- Dragos/Claroty-style view assembly ----------------------------------
+  // Produces EITHER a zone-aggregated overview (one node per IEC 62443 zone,
+  // flows bundled into conduits) OR a detail view of individual devices,
+  // optionally scoped to a single focused zone. The vis-network init effect
+  // below consumes whichever this builds. `detailNodes`/`detailEdges` are the
+  // raw TopologyNode/Edge objects the click handler and band drawer look up.
+  const visBundle = useMemo(() => {
+    if (!filteredGraph) {
+      return {
+        isOverview: false,
+        nodes: [] as any[],
+        edges: [] as any[],
+        detailNodes: [] as TopologyNode[],
+        detailEdges: [] as TopologyEdge[],
+      };
+    }
+    const isOverview = overviewMode && !focusZone;
+    if (isOverview) {
+      const { zones, conduits } = aggregateZones(filteredGraph);
+      return {
+        isOverview: true,
+        nodes: zones.map(buildZoneVisNode),
+        edges: conduits.map(buildConduitVisEdge),
+        detailNodes: [] as TopologyNode[],
+        detailEdges: [] as TopologyEdge[],
+      };
+    }
+    // Detail view: when a zone is focused, scope to just that zone's members.
+    const detailNodes = focusZone
+      ? filteredGraph.nodes.filter((n) => n.zone === focusZone)
+      : filteredGraph.nodes;
+    const ids = new Set(detailNodes.map((n) => n.id));
+    const detailEdges = focusZone
+      ? filteredGraph.edges.filter((e) => ids.has(e.source) && ids.has(e.target))
+      : filteredGraph.edges;
+    return {
+      isOverview: false,
+      nodes: detailNodes.map((n) => buildVisNode(n, viewMode, n.ip ? coverageByIp.get(n.ip) : undefined)),
+      edges: detailEdges.map((e) => buildVisEdge(e, viewMode)),
+      detailNodes,
+      detailEdges,
+    };
+  }, [filteredGraph, overviewMode, focusZone, viewMode, coverageByIp]);
+
+  // If a focused zone disappears from the filtered graph (filters changed),
+  // fall back to the overview so the user isn't stranded on an empty canvas.
+  useEffect(() => {
+    if (focusZone && filteredGraph && !filteredGraph.nodes.some((n) => n.zone === focusZone)) {
+      setFocusZone(null);
+    }
+  }, [focusZone, filteredGraph]);
+
   // ---- Lateral-movement animation: a hit on a decoy twin lights up the REAL
   //      asset it protects, so attribution reads spatially on the map. ----
   const nodeByIp = useMemo(() => {
@@ -361,6 +420,9 @@ const NetworkTopology: React.FC<NetworkTopologyProps> = ({ embedded = false }) =
     const node = nodeByIp.get(ip);
     const ds = nodesDsRef.current;
     if (!node || !ds) return;
+    // In the zone overview the DataSet holds zone nodes, not devices - skip
+    // (ds.update would otherwise inject a stray device node into the overview).
+    if (!ds.get(node.id)) return;
     ds.update({ id: node.id, borderWidth: 10, size: 36,
       color: { border: write ? '#DC2626' : '#F59E0B', background: '#FFFFFF' } });
     window.setTimeout(() => {
@@ -416,22 +478,21 @@ const NetworkTopology: React.FC<NetworkTopologyProps> = ({ embedded = false }) =
   // --- Vis-network init -----------------------------------------------------
   useEffect(() => {
     if (!containerRef.current || !filteredGraph) return;
+    const { isOverview, detailNodes, detailEdges } = visBundle;
 
-    const nodes = new DataSet<any>(
-      filteredGraph.nodes.map((n) => buildVisNode(n, viewMode, n.ip ? coverageByIp.get(n.ip) : undefined))
-    );
-    const edges = new DataSet<any>(
-      filteredGraph.edges.map((e) => buildVisEdge(e, viewMode))
-    );
+    const nodes = new DataSet<any>(visBundle.nodes);
+    const edges = new DataSet<any>(visBundle.edges);
     nodesDsRef.current = nodes;
     edgesDsRef.current = edges;
 
-    const isZones = viewMode === 'zones';
+    // Zones layout (barnesHut clustering) applies only in detail mode; the
+    // overview positions its zone nodes itself (fixed Purdue ladder, no physics).
+    const isZones = !isOverview && viewMode === 'zones';
 
     const options = {
       autoResize: true,
-      layout: isZones
-        ? { hierarchical: { enabled: false }, improvedLayout: true }
+      layout: (isOverview || isZones)
+        ? { hierarchical: { enabled: false }, improvedLayout: !isOverview }
         : {
             // `improvedLayout:false` disables vis-network's extra post-pass
             // that can re-run on zoom and nudge Y coordinates, which caused
@@ -487,7 +548,8 @@ const NetworkTopology: React.FC<NetworkTopologyProps> = ({ embedded = false }) =
     // Preserve the user's zoom/pan across a data-only rebuild (filter toggle or
     // time scrub). Only when the layout kind is unchanged - switching Purdue
     // <-> Zones legitimately re-frames.
-    const sameLayout = !!networkRef.current && prevViewModeRef.current === viewMode;
+    const layoutKey = isOverview ? 'overview' : viewMode;
+    const sameLayout = !!networkRef.current && prevLayoutKeyRef.current === layoutKey;
     let savedView: { scale: number; position: { x: number; y: number } } | null = null;
     if (sameLayout && networkRef.current) {
       try {
@@ -503,7 +565,7 @@ const NetworkTopology: React.FC<NetworkTopologyProps> = ({ embedded = false }) =
     }
     const network = new Network(containerRef.current, { nodes, edges }, options as any);
     networkRef.current = network;
-    prevViewModeRef.current = viewMode;
+    prevLayoutKeyRef.current = layoutKey;
 
     // ----------------------------------------------------------------------
     // Initial framing
@@ -583,25 +645,35 @@ const NetworkTopology: React.FC<NetworkTopologyProps> = ({ embedded = false }) =
     // Draw IEC 62443 zone rectangles underneath the nodes in zones view.
     // We compute each zone's bbox from the live node positions so the
     // boundary follows nodes when the user drags them.
-    if (isZones) {
-      network.on('beforeDrawing', (ctx: CanvasRenderingContext2D) => {
-        drawZoneBackdrops(ctx, network, filteredGraph.nodes);
-      });
-    } else {
-      // Purdue view: paint horizontal level bands *inside* the canvas so they
-      // share the same transform as the nodes. Drawing them on the canvas (not
-      // as a static HTML sidebar) keeps nodes and bands aligned regardless of
-      // zoom or pan - previously the HTML sidebar was fixed-height while the
-      // canvas zoomed, so nodes drifted into the wrong band visually.
-      network.on('beforeDrawing', (ctx: CanvasRenderingContext2D) => {
-        drawPurdueBands(ctx, network, filteredGraph.nodes);
-      });
+    // Zone/Purdue backdrops are drawn only in the per-device detail view - the
+    // aggregated overview is its own fixed zone ladder and needs no bands.
+    if (!isOverview) {
+      if (isZones) {
+        network.on('beforeDrawing', (ctx: CanvasRenderingContext2D) => {
+          drawZoneBackdrops(ctx, network, detailNodes);
+        });
+      } else {
+        // Purdue view: paint horizontal level bands *inside* the canvas so they
+        // share the same transform as the nodes. Drawing them on the canvas (not
+        // as a static HTML sidebar) keeps nodes and bands aligned regardless of
+        // zoom or pan - previously the HTML sidebar was fixed-height while the
+        // canvas zoomed, so nodes drifted into the wrong band visually.
+        network.on('beforeDrawing', (ctx: CanvasRenderingContext2D) => {
+          drawPurdueBands(ctx, network, detailNodes);
+        });
+      }
     }
 
     network.on('click', (params: any) => {
       if (params.nodes && params.nodes.length > 0) {
         const id = params.nodes[0];
-        const node = filteredGraph.nodes.find((n) => n.id === id) || null;
+        // Overview: clicking a zone node drills into that zone's devices.
+        if (isOverview && typeof id === 'string' && id.startsWith('zone:')) {
+          setFocusZone(id.slice(5) as ZoneId);
+          setSelected(null);
+          return;
+        }
+        const node = detailNodes.find((n) => n.id === id) || null;
         setSelected(node);
       } else {
         setSelected(null);
@@ -611,12 +683,13 @@ const NetworkTopology: React.FC<NetworkTopologyProps> = ({ embedded = false }) =
     // Double-click on an edge opens the DPI detail modal for that src↔dst pair.
     // Double-click on a node opens the node-scoped DPI modal.
     network.on('doubleClick', (params: any) => {
+      if (isOverview) return; // conduits/zones have no DPI drill-down
       if (params.edges && params.edges.length > 0 && (!params.nodes || params.nodes.length === 0)) {
         const edgeId = params.edges[0];
-        const edge = filteredGraph.edges.find((e) => e.id === edgeId);
+        const edge = detailEdges.find((e) => e.id === edgeId);
         if (!edge) return;
-        const srcNode = filteredGraph.nodes.find((n) => n.id === edge.source);
-        const dstNode = filteredGraph.nodes.find((n) => n.id === edge.target);
+        const srcNode = detailNodes.find((n) => n.id === edge.source);
+        const dstNode = detailNodes.find((n) => n.id === edge.target);
         if (srcNode?.ip && dstNode?.ip) {
           setDpiModalScope({
             kind: 'edge',
@@ -627,7 +700,7 @@ const NetworkTopology: React.FC<NetworkTopologyProps> = ({ embedded = false }) =
         }
       } else if (params.nodes && params.nodes.length > 0) {
         const id = params.nodes[0];
-        const node = filteredGraph.nodes.find((n) => n.id === id);
+        const node = detailNodes.find((n) => n.id === id);
         if (node?.ip) {
           setDpiModalScope({ kind: 'node', ip: node.ip, title: `DPI · ${node.label}` });
         }
@@ -639,7 +712,8 @@ const NetworkTopology: React.FC<NetworkTopologyProps> = ({ embedded = false }) =
       network.off('doubleClick');
       network.off('beforeDrawing');
     };
-  }, [filteredGraph, viewMode, coverageByIp]);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [visBundle, viewMode]);
 
   // Cleanup on unmount
   useEffect(() => {
@@ -849,31 +923,71 @@ const NetworkTopology: React.FC<NetworkTopologyProps> = ({ embedded = false }) =
 
         {/* Filter bar */}
         <div className="bg-white rounded-lg shadow-sm border border-gray-200 p-3 flex flex-wrap gap-4 items-center">
-          {/* View mode toggle */}
+          {/* Overview vs Detailed - Dragos/Claroty-style progressive disclosure */}
           <div className="flex items-center gap-1 bg-gray-100 rounded-md p-0.5">
             <button
-              onClick={() => setViewMode('purdue')}
+              onClick={() => { setOverviewMode(true); setFocusZone(null); setSelected(null); }}
               className={`px-3 py-1 text-xs rounded-md font-medium ${
-                viewMode === 'purdue'
+                overviewMode && !focusZone
                   ? 'bg-white shadow-sm text-blue-700'
                   : 'text-gray-600 hover:text-gray-900'
               }`}
-              title="Group nodes by Purdue Model level"
+              title="Aggregated zone map - one node per IEC 62443 zone, flows bundled into conduits"
             >
-              Purdue
+              Overview
             </button>
             <button
-              onClick={() => setViewMode('zones')}
+              onClick={() => { setOverviewMode(false); setFocusZone(null); }}
               className={`px-3 py-1 text-xs rounded-md font-medium ${
-                viewMode === 'zones'
+                !overviewMode && !focusZone
                   ? 'bg-white shadow-sm text-blue-700'
                   : 'text-gray-600 hover:text-gray-900'
               }`}
-              title="Group nodes by IEC 62443 security zones"
+              title="Every device as its own node"
             >
-              Zones
+              Detailed
             </button>
           </div>
+
+          {/* Layout toggle - only meaningful in a per-device detail view */}
+          {(!overviewMode || focusZone) && (
+            <div className="flex items-center gap-1 bg-gray-100 rounded-md p-0.5">
+              <button
+                onClick={() => setViewMode('purdue')}
+                className={`px-3 py-1 text-xs rounded-md font-medium ${
+                  viewMode === 'purdue'
+                    ? 'bg-white shadow-sm text-blue-700'
+                    : 'text-gray-600 hover:text-gray-900'
+                }`}
+                title="Group nodes by Purdue Model level"
+              >
+                Purdue
+              </button>
+              <button
+                onClick={() => setViewMode('zones')}
+                className={`px-3 py-1 text-xs rounded-md font-medium ${
+                  viewMode === 'zones'
+                    ? 'bg-white shadow-sm text-blue-700'
+                    : 'text-gray-600 hover:text-gray-900'
+                }`}
+                title="Group nodes by IEC 62443 security zones"
+              >
+                Zones
+              </button>
+            </div>
+          )}
+
+          {/* Drill-down breadcrumb: back to the zone overview */}
+          {focusZone && (
+            <button
+              onClick={() => { setFocusZone(null); setSelected(null); }}
+              className="flex items-center gap-1.5 px-3 py-1 text-xs rounded-md font-medium bg-blue-50 text-blue-700 border border-blue-200 hover:bg-blue-100"
+              title="Return to the zone overview"
+            >
+              ← All zones
+              <span className="font-semibold">· {ZONES[focusZone]?.short ?? focusZone}</span>
+            </button>
+          )}
 
           <div className="flex items-center gap-2">
             <span className="text-xs font-semibold text-gray-600 uppercase">Severity</span>
@@ -1584,6 +1698,171 @@ const rank = (s: Severity) =>
   ({ NONE: 0, INFO: 1, LOW: 2, MEDIUM: 3, HIGH: 4, CRITICAL: 5 } as Record<Severity, number>)[s];
 
 type NodeDeception = { applicable: boolean; mirrored: boolean; probed: boolean; assetId?: string };
+
+// --- Zone-aggregated overview (Dragos / Claroty style) ----------------------
+// Real OT networks have hundreds of endpoints; drawing them all is a hairball.
+// The leaders collapse devices into zones and bundle every flow between two
+// zones into one "conduit". These pure helpers build that aggregated graph.
+
+interface ZoneAgg {
+  zone: ZoneId;
+  deviceCount: number;
+  unknownCount: number;
+  worstSeverity: Severity;
+  intraCount: number;           // flow volume that stays inside the zone
+  protocols: Set<string>;
+}
+interface Conduit {
+  key: string;
+  zoneA: ZoneId;
+  zoneB: ZoneId;
+  count: number;                // total flow volume across the boundary
+  worstSeverity: Severity;
+  protocols: Set<string>;
+  hasAnomaly: boolean;
+}
+
+const worse = (a: Severity, b: Severity): Severity => (rank(a) >= rank(b) ? a : b);
+
+/** Flow weight of an edge: anomaly records, else observed DPI volume, else 1. */
+const edgeVolume = (e: TopologyEdge): number =>
+  e.count > 0 ? e.count : (e.analytics?.totalCount ?? 1);
+
+const formatCount = (n: number): string => {
+  if (n >= 1_000_000) return `${(n / 1_000_000).toFixed(1)}M`;
+  if (n >= 1_000) return `${(n / 1_000).toFixed(1)}k`;
+  return String(Math.round(n));
+};
+
+const aggregateZones = (graph: TopologyGraph): { zones: ZoneAgg[]; conduits: Conduit[] } => {
+  const nodeZone = new Map<string, ZoneId>();
+  const zAgg = new Map<ZoneId, ZoneAgg>();
+  const ensure = (z: ZoneId): ZoneAgg => {
+    let a = zAgg.get(z);
+    if (!a) {
+      a = { zone: z, deviceCount: 0, unknownCount: 0, worstSeverity: 'NONE', intraCount: 0, protocols: new Set() };
+      zAgg.set(z, a);
+    }
+    return a;
+  };
+
+  for (const n of graph.nodes) {
+    nodeZone.set(n.id, n.zone);
+    const a = ensure(n.zone);
+    a.deviceCount += 1;
+    if (!n.isKnown) a.unknownCount += 1;
+    a.worstSeverity = worse(a.worstSeverity, n.worstSeverity);
+  }
+
+  const condMap = new Map<string, Conduit>();
+  for (const e of graph.edges) {
+    const za = nodeZone.get(e.source);
+    const zb = nodeZone.get(e.target);
+    if (!za || !zb) continue;
+    const vol = edgeVolume(e);
+    if (za === zb) {
+      const a = ensure(za);
+      a.intraCount += vol;
+      e.protocols.forEach((p) => a.protocols.add(p));
+      continue;
+    }
+    const [x, y] = za < zb ? [za, zb] : [zb, za];
+    const key = `${x}__${y}`;
+    let c = condMap.get(key);
+    if (!c) {
+      c = { key, zoneA: x, zoneB: y, count: 0, worstSeverity: 'NONE', protocols: new Set(), hasAnomaly: false };
+      condMap.set(key, c);
+    }
+    c.count += vol;
+    c.worstSeverity = worse(c.worstSeverity, e.severity);
+    e.protocols.forEach((p) => c!.protocols.add(p));
+    if (!e.isBaseline && e.count > 0) c.hasAnomaly = true;
+  }
+
+  const zones = ZONE_ORDER.filter((z) => zAgg.has(z)).map((z) => zAgg.get(z)!);
+  return { zones, conduits: Array.from(condMap.values()) };
+};
+
+const ZONE_LANE_GAP = 180;
+
+const buildZoneTooltip = (z: ZoneAgg): string => {
+  const def = ZONES[z.zone];
+  const protos = Array.from(z.protocols).slice(0, 6).join(', ');
+  const lines: string[] = [
+    `<b style="color:${def.accent}">${escapeHtml(def.label)}</b>`,
+    `${z.deviceCount} asset(s)${z.unknownCount ? ` · ${z.unknownCount} unknown` : ''}`,
+  ];
+  if (rank(z.worstSeverity) >= rank('LOW')) {
+    lines.push(`Worst severity: <b style="color:${SEVERITY_COLOR[z.worstSeverity]}">${z.worstSeverity}</b>`);
+  }
+  if (z.intraCount > 0) {
+    lines.push(`<span style="color:#6B7280;font-size:10px">internal flows: ${formatCount(z.intraCount)}${protos ? ` · ${escapeHtml(protos)}` : ''}</span>`);
+  }
+  lines.push(`<span style="color:#6B7280;font-size:10px">click to focus this zone's devices</span>`);
+  return `<div style="font-family:Inter,system-ui,sans-serif;font-size:12px;max-width:260px">${lines.join('<br>')}</div>`;
+};
+
+const buildConduitTooltip = (c: Conduit): string => {
+  const protos = Array.from(c.protocols).slice(0, 8).join(', ');
+  const color = c.hasAnomaly ? SEVERITY_COLOR[c.worstSeverity] : '#6B7280';
+  const lines: string[] = [
+    `<b style="color:${color}">${escapeHtml(ZONES[c.zoneA].short)} ↔ ${escapeHtml(ZONES[c.zoneB].short)}</b>`,
+    `Flows: ${formatCount(c.count)}`,
+  ];
+  if (protos) lines.push(`Protocols: ${escapeHtml(protos)}`);
+  if (c.hasAnomaly) lines.push(`<span style="color:${SEVERITY_COLOR[c.worstSeverity]}">Contains ${c.worstSeverity} anomalies</span>`);
+  else lines.push('<span style="color:#6B7280;font-size:10px">baseline traffic only</span>');
+  return `<div style="font-family:Inter,system-ui,sans-serif;font-size:12px;max-width:260px">${lines.join('<br>')}</div>`;
+};
+
+const buildZoneVisNode = (z: ZoneAgg): any => {
+  const def = ZONES[z.zone];
+  const laneIndex = ZONE_ORDER.indexOf(z.zone);
+  const severe = rank(z.worstSeverity) >= rank('HIGH');
+  const sizeBoost = Math.min(26, Math.round(Math.log2(1 + z.deviceCount) * 7));
+  const sublabel = `${z.deviceCount} asset${z.deviceCount === 1 ? '' : 's'}${z.unknownCount ? ` · ${z.unknownCount} unknown` : ''}`;
+  return {
+    id: `zone:${z.zone}`,
+    label: `${def.short}\n${sublabel}`,
+    shape: 'box',
+    // Fixed Purdue ladder: EXTERNAL on top ... FIELD at the bottom. Physics off.
+    x: 0,
+    y: laneIndex * ZONE_LANE_GAP,
+    fixed: { x: true, y: true },
+    physics: false,
+    margin: 12 + sizeBoost / 3,
+    widthConstraint: { minimum: 150 + sizeBoost * 2 },
+    color: {
+      background: def.background,
+      border: severe ? SEVERITY_COLOR[z.worstSeverity] : def.accent,
+      highlight: { background: '#FFFFFF', border: '#111827' },
+    },
+    borderWidth: severe ? 3 : 1.5,
+    shapeProperties: { borderRadius: 10 },
+    font: { size: 15, color: '#111827', face: 'Inter, system-ui, sans-serif', multi: false, align: 'center' },
+    title: buildZoneTooltip(z),
+  };
+};
+
+const buildConduitVisEdge = (c: Conduit): any => {
+  const color = c.hasAnomaly ? SEVERITY_COLOR[c.worstSeverity] : '#9CA3AF';
+  const width = Math.max(1.5, Math.min(14, 1 + Math.log2(1 + c.count) * 1.4));
+  const protos = Array.from(c.protocols).slice(0, 3).join(', ');
+  const label = `${formatCount(c.count)}${protos ? ` · ${protos}` : ''}`;
+  return {
+    id: `conduit:${c.key}`,
+    from: `zone:${c.zoneA}`,
+    to: `zone:${c.zoneB}`,
+    width,
+    color: { color, highlight: '#111827', opacity: 0.9 },
+    dashes: c.hasAnomaly ? false : [6, 5],
+    label,
+    font: { size: 11, color: '#374151', background: 'rgba(255,255,255,0.85)', strokeWidth: 0, align: 'middle' },
+    smooth: { enabled: true, type: 'curvedCW', roundness: 0.25 },
+    arrows: { to: { enabled: false } },
+    title: buildConduitTooltip(c),
+  };
+};
 
 const buildVisNode = (n: TopologyNode, mode: ViewMode, dec?: NodeDeception) => {
   const tone = n.worstSeverity !== 'NONE' ? n.worstSeverity : n.criticality;
