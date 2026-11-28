@@ -227,22 +227,19 @@ const Login: React.FC = () => {
           transition={{ duration: 0.5 }}
           className="relative z-10 px-10 pt-10 flex items-center justify-between"
         >
-          <div className="flex items-center gap-3">
-            <motion.div
-              initial={{ rotate: -12, scale: 0.8, opacity: 0 }}
-              animate={{ rotate: 0, scale: 1, opacity: 1 }}
-              transition={{ type: 'spring', stiffness: 160, damping: 14, delay: 0.1 }}
-              className="w-11 h-11 rounded-2xl bg-white/15 backdrop-blur flex items-center justify-center ring-1 ring-white/30"
-            >
-              <Icon.Shield className="w-6 h-6 text-white" />
-            </motion.div>
-            <div>
-              <div className="text-lg font-semibold tracking-tight">OTShield</div>
-              <div className="text-[11px] uppercase tracking-[0.18em] text-white/70">
-                Deception · Decoy · OT defence
-              </div>
-            </div>
-          </div>
+          <motion.div
+            initial={{ scale: 0.85, opacity: 0 }}
+            animate={{ scale: 1, opacity: 1 }}
+            transition={{ type: 'spring', stiffness: 160, damping: 14, delay: 0.1 }}
+            className="flex items-center"
+          >
+            <img
+              src="/otshield-logo.webp"
+              alt="OTShield — Deceive. Detect. Defend."
+              className="h-16 w-auto object-contain select-none"
+              style={{ mixBlendMode: 'screen' }}
+            />
+          </motion.div>
           <div className="hidden xl:flex items-center gap-2 px-3 py-1.5 rounded-full bg-white/10 ring-1 ring-white/20 text-xs text-white/85">
             <span
               className="w-1.5 h-1.5 rounded-full bg-emerald-400"

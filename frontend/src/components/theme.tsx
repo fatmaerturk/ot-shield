@@ -21,9 +21,9 @@ export const theme = {
     kpiD: 'from-rose-500 to-orange-500',
   },
   pageBackground:
-    'radial-gradient(1200px 600px at 0% -10%, rgba(168,85,247,0.10), transparent 60%),' +
-    'radial-gradient(1000px 500px at 100% 0%, rgba(236,72,153,0.08), transparent 60%),' +
-    'linear-gradient(180deg, #fafbff 0%, #f5f3ff 100%)',
+    'radial-gradient(1200px 600px at 0% -10%, rgba(168,85,247,0.22), transparent 60%),' +
+    'radial-gradient(1000px 500px at 100% 0%, rgba(236,72,153,0.18), transparent 60%),' +
+    'linear-gradient(180deg, #0A0711 0%, #0E0917 100%)',
 };
 
 /* ---------- Shared motion variants ---------- */

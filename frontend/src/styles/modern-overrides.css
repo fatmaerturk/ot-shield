@@ -322,3 +322,89 @@ a:hover {
   background-color: #ef4444;
   margin-right: 0.5rem;
 }
+
+/* ============================================================================
+   OTShield DARK BRAND THEME  (logo palette: near-black + violet->magenta)
+   Appended last so these win over the light rules above and Tailwind utilities.
+   Semantic status colours (red/amber/green/rose) are intentionally preserved.
+   ========================================================================== */
+:root {
+  --ots-bg: #0A0711;
+  --ots-bg-2: #0E0917;
+  --ots-surface: #160D24;
+  --ots-surface-2: #1C1230;
+  --ots-border: #2A1E3C;
+  --ots-border-2: #342348;
+  --ots-text: #ECE7F5;
+  --ots-text-2: #C9BEDC;
+  --ots-text-dim: #9A8CB3;
+  --ots-violet: #A855F7;
+  --ots-magenta: #EC4899;
+}
+
+/* --- Base canvas --- */
+body {
+  background: radial-gradient(1200px 800px at 15% -10%, #1A0E2E 0%, #0A0711 55%) !important;
+  color: var(--ots-text);
+}
+#root { color: var(--ots-text); }
+
+::-webkit-scrollbar-track { background: #140B20 !important; }
+::-webkit-scrollbar-thumb { background: #342348 !important; }
+::-webkit-scrollbar-thumb:hover { background: #4A3463 !important; }
+
+/* --- Surfaces: white/gray cards -> dark --- */
+.bg-white { background-color: var(--ots-surface) !important; color: var(--ots-text); box-shadow: 0 1px 2px rgba(0,0,0,.4); }
+.bg-white:hover { box-shadow: 0 6px 18px -6px rgba(0,0,0,.6); }
+.bg-gray-50, .bg-slate-50 { background-color: var(--ots-bg-2) !important; }
+.bg-gray-100, .bg-slate-100 { background-color: #140B20 !important; }
+.bg-gray-200, .bg-slate-200 { background-color: #241634 !important; }
+.hover\:bg-gray-50:hover, .hover\:bg-slate-50:hover { background-color: #1C1230 !important; }
+.hover\:bg-gray-100:hover, .hover\:bg-slate-100:hover { background-color: #241634 !important; }
+
+/* --- Text ramp --- */
+.text-gray-900, .text-slate-900, .text-gray-800, .text-slate-800 { color: var(--ots-text) !important; }
+.text-gray-700, .text-slate-700, .text-gray-600, .text-slate-600 { color: var(--ots-text-2) !important; }
+.text-gray-500, .text-slate-500, .text-gray-400, .text-slate-400 { color: var(--ots-text-dim) !important; }
+.section-title, .section-subtitle, .form-group label, .text-muted { color: var(--ots-text) !important; }
+
+/* --- Borders --- */
+.border-gray-100, .border-slate-100, .border-gray-200, .border-slate-200,
+.border-gray-300, .border-slate-300, .divider, .card-header, .card-footer { border-color: var(--ots-border) !important; }
+
+/* Neutralise the global blue left-stripe on rounded cards -> subtle brand */
+.rounded-lg { border-left-color: rgba(168,85,247,0.25); }
+
+/* --- Brand accent: blue -> magenta/violet --- */
+.text-blue-500, .text-blue-600, .text-blue-700, .text-info { color: var(--ots-magenta) !important; }
+.bg-blue-500, .bg-blue-600, .bg-blue-700, .progress-bar-fill { background-color: var(--ots-magenta) !important; }
+.bg-blue-50, .bg-blue-100 { background-color: rgba(236,72,153,0.12) !important; }
+.border-blue-100, .border-blue-200, .border-blue-500, .border-blue-600 { border-color: rgba(236,72,153,0.45) !important; }
+.ring-blue-500, .ring-blue-600 { --tw-ring-color: var(--ots-magenta) !important; }
+.hover\:bg-blue-100:hover { background-color: rgba(236,72,153,0.18) !important; }
+.hover\:bg-blue-700:hover { background-color: #D6219E !important; }
+a { color: var(--ots-magenta); }
+a:hover { color: #F472B6; }
+
+/* --- Inputs --- */
+input[type="text"], input[type="email"], input[type="password"], input[type="number"],
+input[type="search"], select, textarea {
+  background-color: #120A1E !important;
+  border-color: var(--ots-border-2) !important;
+  color: var(--ots-text) !important;
+}
+input::placeholder, textarea::placeholder { color: #6E6287 !important; }
+input:focus, select:focus, textarea:focus {
+  border-color: var(--ots-magenta) !important;
+  box-shadow: 0 0 0 3px rgba(236,72,153,0.18) !important;
+}
+
+/* --- Tables --- */
+table th { background-color: #140B20 !important; color: var(--ots-text) !important; border-bottom-color: var(--ots-border) !important; }
+table td { border-bottom-color: var(--ots-border) !important; color: var(--ots-text-2); }
+table tbody tr:hover { background-color: #1C1230 !important; }
+
+/* --- Spinner / modal --- */
+.spinner { border-color: #342348; border-top-color: var(--ots-magenta); }
+.modal-content { background-color: var(--ots-surface) !important; color: var(--ots-text); }
+.progress-bar { background-color: #241634; }
