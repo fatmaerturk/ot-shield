@@ -553,7 +553,7 @@ const NetworkTopology: React.FC<NetworkTopologyProps> = ({ embedded = false }) =
         shape: 'dot',
         size: 18,
         borderWidth: 2,
-        font: { color: '#111827', size: 12, face: 'Inter, system-ui, sans-serif' },
+        font: { color: '#9FB0C6', size: 12, face: 'Inter, system-ui, sans-serif' },
       },
       edges: {
         smooth: { enabled: true, type: 'curvedCW', roundness: 0.2 },
@@ -715,15 +715,15 @@ const NetworkTopology: React.FC<NetworkTopologyProps> = ({ embedded = false }) =
         return {
           ...base,
           opacity: 0.16,
-          color: { ...(base.color as any), border: '#CBD5E1' },
-          font: { ...(base.font as any), color: 'rgba(148,163,184,0.55)', background: 'rgba(255,255,255,0.45)' },
+          color: { ...(base.color as any), border: '#334155' },
+          font: { ...(base.font as any), color: 'rgba(148,163,184,0.45)', background: 'rgba(10,15,28,0.45)' },
           shadow: { enabled: false },
         };
       }));
       if (eds) eds.update(detailEdges.map((e) => {
         const base = buildVisEdge(e, viewMode);
         if (keepEdges.has(e.id)) return { ...base, color: { ...(base.color as any), opacity: 1 } };
-        return { ...base, color: { color: '#E2E8F0', highlight: '#111827', opacity: 0.22 } };
+        return { ...base, color: { color: '#334155', highlight: '#64748B', opacity: 0.5 } };
       }));
     };
 
@@ -840,14 +840,14 @@ const NetworkTopology: React.FC<NetworkTopologyProps> = ({ embedded = false }) =
         </div>
 
         {/* Canvas only - purdue bands on the left, graph on the right */}
-        <div className="relative overflow-hidden mx-4 mb-4 rounded-md border border-gray-200 bg-white">
+        <div className="relative overflow-hidden mx-4 mb-4 rounded-md border border-slate-800 bg-[#0A0F1C]">
           {loading && (
-            <div className="absolute inset-0 flex items-center justify-center bg-white/70 z-30 text-gray-500 text-sm">
+            <div className="absolute inset-0 flex items-center justify-center bg-[#0A0F1C]/80 z-30 text-slate-400 text-sm">
               Loading topology…
             </div>
           )}
           {error && !loading && (
-            <div className="absolute inset-0 flex items-center justify-center text-red-600 z-30 text-sm">
+            <div className="absolute inset-0 flex items-center justify-center text-red-400 z-30 text-sm">
               {error}
             </div>
           )}
@@ -868,7 +868,7 @@ const NetworkTopology: React.FC<NetworkTopologyProps> = ({ embedded = false }) =
               />
 
               {visBundle.isOverview && (
-                <div className="absolute inset-0 z-20 bg-white overflow-auto">
+                <div className="absolute inset-0 z-20 bg-[#0A0F1C] overflow-auto">
                   <ZoneOverviewSvg
                     zones={visBundle.zones}
                     conduits={visBundle.conduits}
@@ -1129,14 +1129,14 @@ const NetworkTopology: React.FC<NetworkTopologyProps> = ({ embedded = false }) =
 
         {/* Main canvas + side panel */}
         <div className="grid grid-cols-1 lg:grid-cols-[1fr_320px] gap-4">
-          <div className="bg-white rounded-lg shadow-sm border border-gray-200 relative overflow-hidden">
+          <div className="bg-[#0A0F1C] rounded-lg shadow-sm border border-slate-800 relative overflow-hidden">
             {loading && (
-              <div className="absolute inset-0 flex items-center justify-center bg-white/70 z-30 text-gray-500">
+              <div className="absolute inset-0 flex items-center justify-center bg-[#0A0F1C]/80 z-30 text-slate-400">
                 Loading topology…
               </div>
             )}
             {error && !loading && (
-              <div className="absolute inset-0 flex items-center justify-center text-red-600 z-30">
+              <div className="absolute inset-0 flex items-center justify-center text-red-400 z-30">
                 {error}
               </div>
             )}
@@ -1164,7 +1164,7 @@ const NetworkTopology: React.FC<NetworkTopologyProps> = ({ embedded = false }) =
                 />
 
                 {visBundle.isOverview && (
-                  <div className="absolute inset-0 z-20 bg-white overflow-auto">
+                  <div className="absolute inset-0 z-20 bg-[#0A0F1C] overflow-auto">
                     <ZoneOverviewSvg
                       zones={visBundle.zones}
                       conduits={visBundle.conduits}
@@ -1356,26 +1356,26 @@ const DataSourcePanel: React.FC<{
 };
 
 const Legend: React.FC = () => (
-  <div className="absolute bottom-3 left-3 bg-white/95 rounded-md shadow border border-gray-200 p-2 text-xs space-y-1">
-    <div className="font-semibold text-gray-700">Legend</div>
+  <div className="absolute bottom-3 left-3 bg-[#0F1A2E]/95 backdrop-blur-sm rounded-md shadow-lg shadow-black/40 border border-slate-700 p-2 text-xs space-y-1">
+    <div className="font-semibold text-slate-200">Legend</div>
     {(['CRITICAL', 'HIGH', 'MEDIUM', 'LOW', 'NONE'] as Severity[]).map((s) => (
       <div key={s} className="flex items-center gap-2">
         <span className="inline-block w-3 h-3 rounded-full" style={{ background: SEVERITY_COLOR[s] }} />
-        <span className="text-gray-600">{s === 'NONE' ? 'No anomaly' : s}</span>
+        <span className="text-slate-400">{s === 'NONE' ? 'No anomaly' : s}</span>
       </div>
     ))}
-    <div className="flex items-center gap-2 pt-1 border-t border-gray-100">
-      <span className="inline-block w-3 h-3 rounded-full border-2 border-dashed border-gray-500 bg-white" />
-      <span className="text-gray-600">Unknown IP (external)</span>
+    <div className="flex items-center gap-2 pt-1 border-t border-slate-700">
+      <span className="inline-block w-3 h-3 rounded-full border-2 border-dashed border-slate-400 bg-[#0F1A2E]" />
+      <span className="text-slate-400">Unknown IP (external)</span>
     </div>
-    <div className="pt-1 border-t border-gray-100 font-semibold text-gray-700">Deception</div>
+    <div className="pt-1 border-t border-slate-700 font-semibold text-slate-200">Deception</div>
     <div className="flex items-center gap-2">
-      <span className="inline-block w-3 h-3 rounded-full bg-white border-2" style={{ borderColor: '#16A34A' }} />
-      <span className="text-gray-600">Mirrored (decoy twin)</span>
+      <span className="inline-block w-3 h-3 rounded-full bg-[#0F1A2E] border-2" style={{ borderColor: '#16A34A' }} />
+      <span className="text-slate-400">Mirrored (decoy twin)</span>
     </div>
     <div className="flex items-center gap-2">
-      <span className="inline-block w-3 h-3 rounded-full bg-white border-2" style={{ borderColor: '#DC2626' }} />
-      <span className="text-gray-600">Exposed (no decoy)</span>
+      <span className="inline-block w-3 h-3 rounded-full bg-[#0F1A2E] border-2" style={{ borderColor: '#DC2626' }} />
+      <span className="text-slate-400">Exposed (no decoy)</span>
     </div>
   </div>
 );
@@ -1757,8 +1757,8 @@ const Field: React.FC<{ label: string; value: string }> = ({ label, value }) => 
 );
 
 const ZoneLegendOverlay: React.FC = () => (
-  <div className="absolute top-3 right-3 z-20 bg-white/95 rounded-md shadow border border-gray-200 p-2 text-xs space-y-1">
-    <div className="font-semibold text-gray-700">IEC 62443 Zones</div>
+  <div className="absolute top-3 right-3 z-20 bg-[#0F1A2E]/95 backdrop-blur-sm rounded-md shadow-lg shadow-black/40 border border-slate-700 p-2 text-xs space-y-1">
+    <div className="font-semibold text-slate-200">IEC 62443 Zones</div>
     {ZONE_ORDER.map((zid) => {
       const z = ZONES[zid];
       return (
@@ -1767,11 +1767,11 @@ const ZoneLegendOverlay: React.FC = () => (
             className="inline-block w-3 h-3 rounded"
             style={{ background: z.background, border: `1.5px dashed ${z.accent}` }}
           />
-          <span className="text-gray-700">{z.label}</span>
+          <span className="text-slate-300">{z.label}</span>
         </div>
       );
     })}
-    <div className="pt-1 mt-1 border-t border-gray-100 text-[10px] text-gray-500 italic">
+    <div className="pt-1 mt-1 border-t border-slate-700 text-[10px] text-slate-500 italic">
       Cross-zone edges are "conduits"
     </div>
   </div>
@@ -1918,10 +1918,10 @@ const ZoneOverviewSvg: React.FC<{
          style={{ fontFamily: 'Inter, system-ui, sans-serif' }}>
       <style>{`
         .zone-ov-card { cursor: pointer; }
-        .zone-ov-card:hover .zone-ov-rect { stroke: #111827; stroke-width: 1.5; }
+        .zone-ov-card:hover .zone-ov-rect { stroke: #E2E8F0; stroke-width: 1.5; }
       `}</style>
 
-      <text x="40" y="38" fontSize="12" fill="#6B7280">
+      <text x="40" y="38" fontSize="12" fill="#94A3B8">
         Zone overview · click a zone to drill into its devices
       </text>
 
@@ -1936,7 +1936,7 @@ const ZoneOverviewSvg: React.FC<{
         const dist = Math.abs(la - lb);
         const bulgeX = Math.min(645, CARD_RIGHT + 35 + (dist - 1) * 45);
         const apexX = (CARD_RIGHT + bulgeX) / 2;
-        const color = c.hasAnomaly ? SEVERITY_COLOR[c.worstSeverity] : '#B4B2A9';
+        const color = c.hasAnomaly ? SEVERITY_COLOR[c.worstSeverity] : '#334A63';
         const width = Math.max(2, Math.min(9, 1 + Math.log2(1 + c.count) * 0.9));
         return (
           <g key={c.key}>
@@ -1949,9 +1949,9 @@ const ZoneOverviewSvg: React.FC<{
               strokeDasharray={c.hasAnomaly ? undefined : '6 5'}
             />
             <rect x={apexX - 24} y={ymid - 9} width={48} height={18} rx={9}
-                  fill="#FFFFFF" stroke={color} strokeWidth={0.75} />
+                  fill="#0F1A2E" stroke={color} strokeWidth={0.75} />
             <text x={apexX} y={ymid + 4} fontSize="11" textAnchor="middle"
-                  fill={c.hasAnomaly ? color : '#6B7280'}>
+                  fill={c.hasAnomaly ? color : '#94A3B8'}>
               {formatCount(c.count)}
             </text>
           </g>
@@ -1966,14 +1966,14 @@ const ZoneOverviewSvg: React.FC<{
         const risky = rank(z.worstSeverity) >= rank('HIGH');
         return (
           <g key={z.zone} className="zone-ov-card" onClick={() => onFocusZone(z.zone)}>
-            <text x="40" y={cy + 4} fontSize="12" fill="#9CA3AF">{purdueTag[z.zone]}</text>
+            <text x="40" y={cy + 4} fontSize="12" fill="#64748B">{purdueTag[z.zone]}</text>
             <rect className="zone-ov-rect" x={CARD_X} y={cy - CARD_H / 2} width={CARD_W} height={CARD_H}
-                  rx={12} fill="#FFFFFF" stroke={risky ? dot : '#E5E7EB'} strokeWidth={risky ? 1.5 : 0.75} />
+                  rx={12} fill="#0F1A2E" stroke={risky ? dot : '#1E293B'} strokeWidth={risky ? 1.5 : 0.75} />
             {/* left accent bar in the zone's own color */}
             <rect x={CARD_X} y={cy - CARD_H / 2} width={4} height={CARD_H} rx={2} fill={def.accent} />
             <circle cx={CARD_X + 26} cy={cy} r={6} fill={dot} />
-            <text x={CARD_X + 44} y={cy - 6} fontSize="14" fontWeight={500} fill="#111827">{def.label}</text>
-            <text x={CARD_X + 44} y={cy + 13} fontSize="12" fill="#6B7280">
+            <text x={CARD_X + 44} y={cy - 6} fontSize="14" fontWeight={500} fill="#E2E8F0">{def.label}</text>
+            <text x={CARD_X + 44} y={cy + 13} fontSize="12" fill="#94A3B8">
               {z.deviceCount} asset{z.deviceCount === 1 ? '' : 's'}{z.unknownCount ? ` · ${z.unknownCount} unknown` : ''}
             </text>
             <text x={CARD_RIGHT - 16} y={cy + 4} fontSize="12" textAnchor="end" fill={dot}>
@@ -1984,10 +1984,10 @@ const ZoneOverviewSvg: React.FC<{
       })}
 
       {/* Legend */}
-      <line x1="40" y1={legendY} x2="72" y2={legendY} stroke="#B4B2A9" strokeWidth={5} strokeDasharray="6 5" strokeLinecap="round" />
-      <text x="80" y={legendY + 4} fontSize="12" fill="#6B7280">width = traffic volume</text>
-      <line x1="300" y1={legendY} x2="332" y2={legendY} stroke="#E24B4A" strokeWidth={4} strokeLinecap="round" />
-      <text x="340" y={legendY + 4} fontSize="12" fill="#6B7280">solid = carries anomalies</text>
+      <line x1="40" y1={legendY} x2="72" y2={legendY} stroke="#334A63" strokeWidth={5} strokeDasharray="6 5" strokeLinecap="round" />
+      <text x="80" y={legendY + 4} fontSize="12" fill="#94A3B8">width = traffic volume</text>
+      <line x1="300" y1={legendY} x2="332" y2={legendY} stroke="#EF4444" strokeWidth={4} strokeLinecap="round" />
+      <text x="340" y={legendY + 4} fontSize="12" fill="#94A3B8">solid = carries anomalies</text>
     </svg>
   );
 };
@@ -2008,8 +2008,10 @@ const buildVisNode = (n: TopologyNode, mode: ViewMode, dec?: NodeDeception) => {
   const iconKey: AssetIconKey = n.isKnown
     ? detectAssetIconKey(n.asset?.assetType, n.asset?.assetCategory)
     : 'UNKNOWN';
-  const background = n.isOnline ? '#FFFFFF' : '#F3F4F6';
-  const imageUri = makeIconDataUri(iconKey, { background });
+  // Dark Claroty-style chip: online = deep navy, offline = dimmer. The glyph
+  // ink is light so the icon reads on the dark chip and the dark map canvas.
+  const background = n.isOnline ? '#0F1A2E' : '#0B1322';
+  const imageUri = makeIconDataUri(iconKey, { background, stroke: '#CBD5E1' });
 
   // Compact label "vendor · .lastOctet" (e.g. "Apple · .234"). The full
   // vendor/model name lives in the node tooltip and the detail panel; long
@@ -2048,11 +2050,11 @@ const buildVisNode = (n: TopologyNode, mode: ViewMode, dec?: NodeDeception) => {
     group: n.zone,
     shape: 'circularImage',
     image: imageUri,
-    brokenImage: makeIconDataUri('DEFAULT', { background }),
+    brokenImage: makeIconDataUri('DEFAULT', { background, stroke: '#CBD5E1' }),
     color: {
       background,
       border: ringColor,
-      highlight: { background: '#FFFFFF', border: '#111827' },
+      highlight: { background: '#13213A', border: '#FFFFFF' },
     },
     // vis-network reads `shapeProperties.borderDashes` unconditionally later
     // on, so these keys must always exist. `useBorderWithImage` makes the
@@ -2066,14 +2068,16 @@ const buildVisNode = (n: TopologyNode, mode: ViewMode, dec?: NodeDeception) => {
     size: n.worstSeverity === 'CRITICAL' ? 28 : 24,
     // Soft depth + a readable label chip so names stay legible over the zone
     // bands (Claroty-style map polish).
-    shadow: { enabled: true, color: 'rgba(15,23,42,0.18)', size: 10, x: 0, y: 3 },
+    shadow: { enabled: true, color: 'rgba(0,0,0,0.55)', size: 14, x: 0, y: 4 },
     font: {
       size: 11,
-      color: '#475569',
+      color: '#9FB0C6',
       face: 'Inter, system-ui, sans-serif',
-      background: 'rgba(255,255,255,0.9)',
-      strokeWidth: 0,
-      vadjust: 2,
+      // Light label with a dark halo so it stays legible over the dark bands.
+      background: undefined,
+      strokeWidth: 3,
+      strokeColor: '#0A0F1C',
+      vadjust: 4,
     },
     opacity: 1,
   };
@@ -2084,7 +2088,7 @@ const buildVisEdge = (e: TopologyEdge, mode: ViewMode) => {
   const isNew = Boolean(e.analytics?.isNewInWindow);
   const color = isNew
     ? '#C026D3' // fuchsia - never-seen-before communication in baseline
-    : e.isBaseline ? '#C6CDD6' // soft slate - baseline recedes, anomalies pop
+    : e.isBaseline ? '#2B3B52' // muted dark slate - baseline recedes on the dark canvas, anomalies pop
     : SEVERITY_COLOR[e.severity];
 
   // Thickness: severity sets the floor; windowCount bumps it further so busy
@@ -2118,15 +2122,15 @@ const buildVisEdge = (e: TopologyEdge, mode: ViewMode) => {
     id: e.id,
     from: e.source,
     to: e.target,
-    color: { color, highlight: '#111827', opacity: e.isBaseline ? 0.7 : 0.95 },
+    color: { color, highlight: '#E2E8F0', opacity: e.isBaseline ? 0.9 : 0.95 },
     width,
     dashes: e.isBaseline ? [4, 5] : (e.severity === 'INFO' ? [2, 2] : false),
     label,
     font: isNew
-      ? { size: 11, color: '#86198F', background: '#FDF4FF', strokeWidth: 0, align: 'middle', bold: true }
+      ? { size: 11, color: '#E879F9', background: 'rgba(10,15,28,0.85)', strokeWidth: 0, align: 'middle', bold: true }
       : showProto
-        ? { size: 10, color: '#7F1D1D', background: 'rgba(255,255,255,0.85)', strokeWidth: 0, align: 'middle' }
-        : { size: 10, align: 'middle' },
+        ? { size: 10, color: '#FCA5A5', background: 'rgba(10,15,28,0.85)', strokeWidth: 0, align: 'middle' }
+        : { size: 10, color: '#94A3B8', strokeWidth: 3, strokeColor: '#0A0F1C', align: 'middle' },
     title: buildEdgeTooltip(e),
   };
 };

@@ -221,14 +221,20 @@ export const detectAssetIconKey = (assetType?: string, category?: string): Asset
  */
 export const makeIconDataUri = (
   key: AssetIconKey,
-  opts: { background?: string } = {}
+  opts: { background?: string; stroke?: string } = {}
 ): string => {
   const background = opts.background ?? '#FFFFFF';
-  const path = ICON_PATHS[key] || ICON_PATHS.DEFAULT;
+  // Glyph ink colour. Light (#1F2937) on the light map; on the dark Claroty
+  // theme the caller passes a light stroke so the icon reads on a dark chip -
+  // we also recolour the inline dark outlines (#1F2937) in the path so the
+  // whole glyph flips, while the light fills (#E5E7EB etc.) stay visible.
+  const stroke = opts.stroke ?? '#1F2937';
+  const raw = ICON_PATHS[key] || ICON_PATHS.DEFAULT;
+  const path = stroke === '#1F2937' ? raw : raw.replace(/#1F2937/g, stroke);
   const svg =
     `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 48 48" width="48" height="48">` +
     `<rect width="48" height="48" fill="${background}"/>` +
-    `<g fill="none" stroke="#1F2937" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round">` +
+    `<g fill="none" stroke="${stroke}" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round">` +
     path +
     `</g></svg>`;
   return `data:image/svg+xml;utf8,${encodeURIComponent(svg)}`;
