@@ -50,7 +50,7 @@ public class AttackPathService {
         Map<String, Set<String>> adj = new HashMap<>();
         Set<String> observedPairs = new HashSet<>();
         try {
-            for (Object[] row : dpiEventRepository.observedConnections(null, null)) {
+            for (Object[] row : dpiEventRepository.observedConnections(null, null, org.springframework.data.domain.Pageable.unpaged())) {
                 String s = (String) row[0], d = (String) row[1];
                 if (s == null || d == null || s.equals(d)) continue;
                 if (byIp.containsKey(s) && byIp.containsKey(d)) {

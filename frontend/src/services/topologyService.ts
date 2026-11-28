@@ -158,6 +158,14 @@ export interface BaselineConnection {
   sourceIp: string;
   destinationIp: string;
   protocol?: string;
+  /**
+   * Epoch-ms of the first/last time this pair was observed. When present the
+   * topology timeline can filter real pcap-derived edges by time. Absent for
+   * demo data and for an older backend that doesn't return timestamps - such
+   * edges are treated as always-visible (never hidden by the time window).
+   */
+  firstSeen?: number;
+  lastSeen?: number;
 }
 
 // --- Helpers ----------------------------------------------------------------
@@ -245,6 +253,27 @@ const edgeKey = (a: string, b: string): string => {
   return a < b ? `${a}__${b}` : `${b}__${a}`;
 };
 
+/**
+ * RFC1918 / loopback / link-local / CGNAT - an IP internal to the site. An
+ * unknown node on one of these is simply a device not yet in the asset
+ * inventory, NOT an external threat, so it must not be painted EXTERNAL /
+ * high-risk or shoved into the DMZ band. Only genuinely routable IPs do that.
+ */
+const isPrivateIp = (ip: string): boolean => {
+  const m = ip.match(/^(\d{1,3})\.(\d{1,3})\.(\d{1,3})\.(\d{1,3})$/);
+  if (!m) return false; // hostname / IPv6 - treat as external/unknown
+  const o = m.slice(1, 5).map((n) => parseInt(n, 10));
+  if (o.some((n) => n < 0 || n > 255)) return false;
+  const [a, b] = o;
+  if (a === 10) return true;                          // 10.0.0.0/8
+  if (a === 172 && b >= 16 && b <= 31) return true;   // 172.16.0.0/12
+  if (a === 192 && b === 168) return true;            // 192.168.0.0/16
+  if (a === 127) return true;                         // loopback
+  if (a === 169 && b === 254) return true;            // link-local
+  if (a === 100 && b >= 64 && b <= 127) return true;  // CGNAT 100.64.0.0/10
+  return false;
+};
+
 // --- Raw dataset (used by UI for client-side time filtering) ---------------
 
 export interface TopologyRawData {
@@ -269,6 +298,10 @@ export interface TopologyRawData {
     fellBackToDemo: boolean;
     /** True when every real source is empty (but APIs succeeded). */
     allEmpty: boolean;
+    /** True when the asset list hit its fetch cap - more assets exist server-side. */
+    assetsTruncated?: boolean;
+    /** True when observed connections hit the cap - the graph shows the busiest N. */
+    observedConnectionsTruncated?: boolean;
   };
 }
 
@@ -526,13 +559,17 @@ export const buildGraph = (
     if (existing) return existing;
     const nodeId = `ip:${ip}`;
     if (!nodesByKey.has(nodeId)) {
+      const internal = isPrivateIp(ip);
       nodesByKey.set(nodeId, {
         id: nodeId,
         label: ip,
         ip,
-        purdueLevel: 5, // external/unknown floats on top layer
-        zone: 'EXTERNAL',
-        criticality: 'HIGH',
+        // Internal unknowns sit mid-stack (Operations) and stay low-risk until
+        // an anomaly rolls a worse severity up; only genuinely routable IPs
+        // float to the DMZ/External band and read as a potential threat.
+        purdueLevel: internal ? 3 : 5,
+        zone: internal ? 'ENTERPRISE' : 'EXTERNAL',
+        criticality: internal ? 'LOW' : 'HIGH',
         isOnline: true,
         isKnown: false,
         anomalyCount: 0,
@@ -764,10 +801,16 @@ export const topologyService = {
        * scenario" toggle.
        */
       forceDemo?: boolean;
+      /** ISO-8601 local date-time window passed to observed-connections (live mode). */
+      from?: string;
+      to?: string;
+      /** Max observed connections to request (backend hard-caps at 2000). */
+      connectionLimit?: number;
     } = {}
   ): Promise<TopologyRawData> {
     const assetLimit = opts.assetLimit ?? 200;
     const anomalyLimit = opts.anomalyLimit ?? 500;
+    const connectionLimit = opts.connectionLimit ?? 2000;
 
     if (opts.forceDemo) {
       return demoRawData();
@@ -799,25 +842,31 @@ export const topologyService = {
       // paged /api/dpi/events endpoint which has been around longer. This
       // means topology will light up with real edges even before the backend
       // has the new `/observed-connections` endpoint.
-      dpiService.observedConnections().catch(async (err) => {
+      dpiService.observedConnections(opts.from, opts.to, connectionLimit).catch(async (err) => {
         // eslint-disable-next-line no-console
         console.warn('[topologyService] /api/dpi/observed-connections failed, falling back to /api/dpi/events:', err);
         try {
-          const page = await dpiService.search({ size: 1000 });
+          const page = await dpiService.search({ size: 1000, from: opts.from, to: opts.to });
           const pairKey = (a: string, b: string, p: string) => `${a}__${b}__${p}`;
-          const byKey = new Map<string, { sourceIp: string; destinationIp: string; protocol: string; count: number }>();
+          const byKey = new Map<string, { sourceIp: string; destinationIp: string; protocol: string; count: number; firstSeen?: string; lastSeen?: string }>();
           for (const ev of page.content) {
             if (!ev.sourceIp || !ev.destinationIp) continue;
             const k = pairKey(ev.sourceIp, ev.destinationIp, ev.protocol || 'UNKNOWN');
             const existing = byKey.get(k);
             if (existing) {
               existing.count += 1;
+              if (ev.eventTime) {
+                if (!existing.firstSeen || ev.eventTime < existing.firstSeen) existing.firstSeen = ev.eventTime;
+                if (!existing.lastSeen || ev.eventTime > existing.lastSeen) existing.lastSeen = ev.eventTime;
+              }
             } else {
               byKey.set(k, {
                 sourceIp: ev.sourceIp,
                 destinationIp: ev.destinationIp,
                 protocol: ev.protocol || 'UNKNOWN',
                 count: 1,
+                firstSeen: ev.eventTime || undefined,
+                lastSeen: ev.eventTime || undefined,
               });
             }
           }
@@ -842,10 +891,17 @@ export const topologyService = {
     // become real (non-anomalous) edges on the graph. Each pair renders
     // as a dashed line with its protocol label - exactly what we want
     // for visualising pcap-derived Modbus/S7 traffic.
+    const toMs = (s?: string | null): number | undefined => {
+      if (!s) return undefined;
+      const t = new Date(s).getTime();
+      return Number.isFinite(t) ? t : undefined;
+    };
     const baselineConnections: BaselineConnection[] = observedConns.map((c) => ({
       sourceIp: c.sourceIp,
       destinationIp: c.destinationIp,
       protocol: c.protocol,
+      firstSeen: toMs(c.firstSeen),
+      lastSeen: toMs(c.lastSeen),
     }));
 
     const allEmpty =
@@ -889,6 +945,8 @@ export const topologyService = {
         observedConnectionsError,
         fellBackToDemo: false,
         allEmpty,
+        assetsTruncated: assets.length >= assetLimit,
+        observedConnectionsTruncated: baselineConnections.length >= connectionLimit,
       },
     };
   },

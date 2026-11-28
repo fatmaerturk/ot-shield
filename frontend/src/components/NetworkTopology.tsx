@@ -13,6 +13,7 @@ import topologyService, {
   ZONE_ORDER,
   buildGraph,
   EdgeAnalytics,
+  BaselineConnection,
 } from '../services/topologyService';
 import { Anomaly } from '../services/anomalyService';
 import dpiService, { DpiEvent, FunctionCodeStat } from '../services/dpiService';
@@ -84,18 +85,27 @@ type ViewMode = 'purdue' | 'zones';
  * Compute the full time range covered by the anomaly dataset. Pads the right
  * edge to "now" so the Live mode always has room to advance into.
  */
-const computeFullRange = (anomalies: Anomaly[]): TimeWindow => {
+const computeFullRange = (anomalies: Anomaly[], baseline: BaselineConnection[] = []): TimeWindow => {
   const now = Date.now();
   let min = Infinity;
   let max = -Infinity;
-  for (const a of anomalies) {
-    const t = a.detectedAt ? new Date(a.detectedAt).getTime() : NaN;
-    if (!Number.isFinite(t)) continue;
+  const consider = (t: number) => {
+    if (!Number.isFinite(t)) return;
     if (t < min) min = t;
     if (t > max) max = t;
+  };
+  for (const a of anomalies) {
+    consider(a.detectedAt ? new Date(a.detectedAt).getTime() : NaN);
+  }
+  // Real pcap-derived edges carry first/last-seen timestamps now, so the
+  // scrubber's range reflects actual traffic - not just anomalies. Demo/old
+  // backends omit them and are simply skipped here.
+  for (const b of baseline) {
+    if (b.firstSeen !== undefined) consider(b.firstSeen);
+    if (b.lastSeen !== undefined) consider(b.lastSeen);
   }
   if (!Number.isFinite(min)) {
-    // No anomalies at all - give the scrubber a reasonable default
+    // No timestamps anywhere - give the scrubber a reasonable default
     return { start: now - 30 * 60_000, end: now };
   }
   // Guarantee a positive span and give a little breathing room on each side
@@ -104,6 +114,18 @@ const computeFullRange = (anomalies: Anomaly[]): TimeWindow => {
     start: min - spanPad,
     end: Math.max(max + spanPad, now),
   };
+};
+
+/**
+ * Format epoch-ms as a server-local ISO date-time (no timezone suffix), which
+ * is what the `/api/dpi/*` from/to contract expects. Used to bound the live
+ * observed-connections query so the backend hits its event_time index instead
+ * of scanning the whole DPI table on every refresh.
+ */
+const toLocalIso = (ms: number): string => {
+  const d = new Date(ms);
+  const p = (n: number) => String(n).padStart(2, '0');
+  return `${d.getFullYear()}-${p(d.getMonth() + 1)}-${p(d.getDate())}T${p(d.getHours())}:${p(d.getMinutes())}:${p(d.getSeconds())}`;
 };
 
 // --- Component --------------------------------------------------------------
@@ -124,6 +146,9 @@ const NetworkTopology: React.FC<NetworkTopologyProps> = ({ embedded = false }) =
   const networkRef = useRef<Network | null>(null);
   const nodesDsRef = useRef<DataSet<any> | null>(null);
   const edgesDsRef = useRef<DataSet<any> | null>(null);
+  // Tracks the viewMode the live network was last built with, so a data-only
+  // rebuild (filter/time change) can preserve the user's zoom/pan.
+  const prevViewModeRef = useRef<ViewMode | null>(null);
 
   const [user, setUser] = useState<User | undefined>(undefined);
   const [rawData, setRawData] = useState<TopologyRawData | null>(null);
@@ -135,6 +160,10 @@ const NetworkTopology: React.FC<NetworkTopologyProps> = ({ embedded = false }) =
 
   // Timeline state ----------------------------------------------------------
   const [timeWindow, setTimeWindow] = useState<TimeWindow | null>(null);
+  // Latest window in a ref so the live-refresh interval can read it without
+  // re-subscribing on every scrub.
+  const timeWindowRef = useRef<TimeWindow | null>(null);
+  useEffect(() => { timeWindowRef.current = timeWindow; }, [timeWindow]);
   /** Everything between fullRange.start and `baselineEnd` is treated as normal
    *  behavior - comms seen *only* after this point get a "NEW" badge. */
   const [baselineEnd, setBaselineEnd] = useState<number | null>(null);
@@ -200,13 +229,20 @@ const NetworkTopology: React.FC<NetworkTopologyProps> = ({ embedded = false }) =
   }, []);
 
   // --- Data load ------------------------------------------------------------
-  const loadGraph = async () => {
+  const loadGraph = async (opts?: { live?: boolean }) => {
     setIsRefreshing(true);
     try {
-      const raw = await topologyService.getRawData({ forceDemo: showDemo });
+      // In live mode, bound the observed-connections query to the current
+      // window so the backend uses its event_time index instead of scanning
+      // the whole DPI table on every 30s refresh. Normal loads stay all-time
+      // so the full range and the complete graph are correct.
+      const w = timeWindowRef.current;
+      const from = opts?.live && w ? toLocalIso(w.start) : undefined;
+      const to = opts?.live && w ? toLocalIso(w.end) : undefined;
+      const raw = await topologyService.getRawData({ forceDemo: showDemo, from, to });
       setRawData(raw);
       // On first load, initialize the timeline window to cover the full range.
-      const full = computeFullRange(raw.anomalies);
+      const full = computeFullRange(raw.anomalies, raw.baselineConnections);
       setTimeWindow((prev) => prev ?? full);
       // Default: baseline covers the first 40% of the time range. Operators
       // can then drag the teal marker if they know more about when things
@@ -229,7 +265,7 @@ const NetworkTopology: React.FC<NetworkTopologyProps> = ({ embedded = false }) =
   // --- Live refresh (only when isLive) --------------------------------------
   useEffect(() => {
     if (!isLive) return;
-    const id = globalThis.setInterval(() => { loadGraph(); }, 30_000);
+    const id = globalThis.setInterval(() => { loadGraph({ live: true }); }, 30_000);
     return () => globalThis.clearInterval(id);
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [isLive]);
@@ -238,7 +274,7 @@ const NetworkTopology: React.FC<NetworkTopologyProps> = ({ embedded = false }) =
   useEffect(() => {
     if (!isLive || !rawData) return;
     setTimeWindow((w) => {
-      const full = computeFullRange(rawData.anomalies);
+      const full = computeFullRange(rawData.anomalies, rawData.baselineConnections);
       const duration = w ? w.end - w.start : 5 * 60_000;
       return { start: Math.max(full.start, full.end - duration), end: full.end };
     });
@@ -250,7 +286,7 @@ const NetworkTopology: React.FC<NetworkTopologyProps> = ({ embedded = false }) =
       const now = Date.now();
       return { start: now - 30 * 60_000, end: now };
     }
-    return computeFullRange(rawData.anomalies);
+    return computeFullRange(rawData.anomalies, rawData.baselineConnections);
   }, [rawData]);
 
   // --- Build the graph from raw data, filtered by the selected window ------
@@ -263,10 +299,21 @@ const NetworkTopology: React.FC<NetworkTopologyProps> = ({ embedded = false }) =
           return Number.isFinite(t) && t >= w.start && t <= w.end;
         })
       : rawData.anomalies;
+    // Time-filter the REAL pcap-derived edges too (they now carry first/last
+    // seen). A pair is shown if its [firstSeen,lastSeen] overlaps the window.
+    // Connections without timestamps (demo / old backend) stay always-visible.
+    const filteredBaseline: BaselineConnection[] = w
+      ? rawData.baselineConnections.filter((b) => {
+          if (b.firstSeen === undefined && b.lastSeen === undefined) return true;
+          const first = b.firstSeen ?? b.lastSeen!;
+          const last = b.lastSeen ?? b.firstSeen!;
+          return last >= w.start && first <= w.end;
+        })
+      : rawData.baselineConnections;
     return buildGraph(rawData.assets, filteredAnomalies, {
       demo: rawData.isDemo,
       scenario: rawData.scenario,
-      baselineConnections: rawData.baselineConnections,
+      baselineConnections: filteredBaseline,
       analytics: (w && baselineEnd !== null)
         ? {
             allAnomalies: rawData.anomalies,
@@ -296,8 +343,14 @@ const NetworkTopology: React.FC<NetworkTopologyProps> = ({ embedded = false }) =
 
     const allowedNodeIds = new Set(graph.nodes.filter(nodesPass).map((n) => n.id));
 
+    // Baseline edges are the REAL observed pcap traffic (severity NONE). They
+    // must never be hidden by the anomaly-severity filter - otherwise a real
+    // deployment with few/no anomalies shows a cloud of nodes with no edges.
     const edges = edgesAfterProtocol.filter(
-      (e) => severityFilter.has(e.severity) && allowedNodeIds.has(e.source) && allowedNodeIds.has(e.target)
+      (e) =>
+        (e.isBaseline || severityFilter.has(e.severity)) &&
+        allowedNodeIds.has(e.source) &&
+        allowedNodeIds.has(e.target)
     );
 
     const nodes = graph.nodes.filter((n) => allowedNodeIds.has(n.id));
@@ -441,11 +494,26 @@ const NetworkTopology: React.FC<NetworkTopologyProps> = ({ embedded = false }) =
       },
     };
 
+    // Preserve the user's zoom/pan across a data-only rebuild (filter toggle or
+    // time scrub). Only when the layout kind is unchanged - switching Purdue
+    // <-> Zones legitimately re-frames.
+    const sameLayout = !!networkRef.current && prevViewModeRef.current === viewMode;
+    let savedView: { scale: number; position: { x: number; y: number } } | null = null;
+    if (sameLayout && networkRef.current) {
+      try {
+        savedView = {
+          scale: networkRef.current.getScale(),
+          position: (networkRef.current as any).getViewPosition?.() || { x: 0, y: 0 },
+        };
+      } catch { savedView = null; }
+    }
+
     if (networkRef.current) {
       networkRef.current.destroy();
     }
     const network = new Network(containerRef.current, { nodes, edges }, options as any);
     networkRef.current = network;
+    prevViewModeRef.current = viewMode;
 
     // ----------------------------------------------------------------------
     // Initial framing
@@ -460,6 +528,20 @@ const NetworkTopology: React.FC<NetworkTopologyProps> = ({ embedded = false }) =
     // hierarchical Purdue view positions are instant so we run on the next
     // animation frame.
     const applyInitialFraming = () => {
+      if (savedView) {
+        // Data-only change with the same layout: keep the user's current
+        // zoom/pan instead of snapping back to a full fit.
+        try {
+          network.moveTo({
+            position: savedView.position,
+            scale: savedView.scale,
+            animation: false,
+          } as any);
+          return;
+        } catch {
+          // fall through to a normal fit
+        }
+      }
       try {
         network.fit({
           animation: false,
@@ -750,11 +832,29 @@ const NetworkTopology: React.FC<NetworkTopologyProps> = ({ embedded = false }) =
           </div>
         )}
 
+        {/* Truncation notice - the asset list or observed-connections hit their
+            fetch cap, so the graph shows a representative subset (busiest first)
+            rather than silently dropping data with no explanation. */}
+        {!loading && rawData?.diagnostics && !rawData.isDemo &&
+          (rawData.diagnostics.assetsTruncated || rawData.diagnostics.observedConnectionsTruncated) && (
+          <div className="rounded-lg border border-amber-300 bg-amber-50 px-4 py-2 text-sm text-amber-900 flex items-center gap-2">
+            <svg className="w-4 h-4 flex-shrink-0" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+              <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M12 9v2m0 4h.01M10.29 3.86L1.82 18a2 2 0 001.71 3h16.94a2 2 0 001.71-3L13.71 3.86a2 2 0 00-3.42 0z" />
+            </svg>
+            <span>
+              Large dataset - showing a representative subset
+              {rawData.diagnostics.assetsTruncated && ` (first ${rawData.diagnostics.assetCount} assets)`}
+              {rawData.diagnostics.observedConnectionsTruncated && ` (busiest ${rawData.diagnostics.observedConnectionCount} connections)`}
+              . Narrow the time window to focus on a period.
+            </span>
+          </div>
+        )}
+
         {/* KPI strip */}
         {graph && (
           <div className="grid grid-cols-2 md:grid-cols-4 gap-3">
             <KpiCard label="Known Assets" value={graph.stats.assetCount} tone="blue" />
-            <KpiCard label="Unknown External IPs" value={graph.stats.unknownIpCount} tone="amber" />
+            <KpiCard label="Unknown IPs" value={graph.stats.unknownIpCount} tone="amber" />
             <KpiCard label="Anomalous Edges" value={graph.stats.anomalousEdges} tone="red" />
             <KpiCard
               label="Worst Severity"

@@ -105,11 +105,14 @@ public class DpiController {
     @GetMapping("/observed-connections")
     public ResponseEntity<List<ObservedConnectionDTO>> observedConnections(
             @RequestParam(required = false) String from,
-            @RequestParam(required = false) String to
+            @RequestParam(required = false) String to,
+            @RequestParam(required = false) Integer limit
     ) {
         LocalDateTime fromLdt = parseTs(from);
         LocalDateTime toLdt = parseTs(to);
-        return ResponseEntity.ok(dpiService.observedConnections(fromLdt, toLdt));
+        return ResponseEntity.ok(limit == null
+                ? dpiService.observedConnections(fromLdt, toLdt)
+                : dpiService.observedConnections(fromLdt, toLdt, limit));
     }
 
     @GetMapping("/health")

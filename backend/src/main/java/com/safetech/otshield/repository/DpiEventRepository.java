@@ -139,7 +139,7 @@ public interface DpiEventRepository extends JpaRepository<DpiEvent, String> {
      * Returns rows of [sourceIp, destinationIp, protocol, count].
      */
     @Query("""
-            SELECT e.sourceIp, e.destinationIp, e.protocol, COUNT(e)
+            SELECT e.sourceIp, e.destinationIp, e.protocol, COUNT(e), MIN(e.eventTime), MAX(e.eventTime)
             FROM DpiEvent e
             WHERE e.sourceIp IS NOT NULL AND e.destinationIp IS NOT NULL
               AND (CAST(:from AS timestamp) IS NULL OR e.eventTime >= :from)
@@ -149,7 +149,8 @@ public interface DpiEventRepository extends JpaRepository<DpiEvent, String> {
             """)
     List<Object[]> observedConnections(
             @Param("from") LocalDateTime from,
-            @Param("to") LocalDateTime to
+            @Param("to") LocalDateTime to,
+            Pageable pageable
     );
 
     /**

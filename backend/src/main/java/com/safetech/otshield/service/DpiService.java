@@ -85,8 +85,22 @@ public class DpiService {
      * the topology-friendly DTO. Feeds the real baseline edges on the Network
      * Topology page.
      */
+    /**
+     * Hard cap on how many distinct src↔dst↔protocol pairs we ever return.
+     * Without it a multi-hundred-thousand-event capture can produce thousands
+     * of pairs - a huge payload and an unreadable "hairball" on the topology
+     * graph. The rows come back ordered by COUNT DESC, so the cap keeps the
+     * busiest (most representative) conversations.
+     */
+    private static final int MAX_OBSERVED_CONNECTIONS = 2000;
+
     public List<ObservedConnectionDTO> observedConnections(LocalDateTime from, LocalDateTime to) {
-        List<Object[]> rows = repository.observedConnections(from, to);
+        return observedConnections(from, to, MAX_OBSERVED_CONNECTIONS);
+    }
+
+    public List<ObservedConnectionDTO> observedConnections(LocalDateTime from, LocalDateTime to, int limit) {
+        int capped = (limit <= 0 || limit > MAX_OBSERVED_CONNECTIONS) ? MAX_OBSERVED_CONNECTIONS : limit;
+        List<Object[]> rows = repository.observedConnections(from, to, PageRequest.of(0, capped));
         return rows.stream().map(DpiService::toConnectionDTO).toList();
     }
 
@@ -96,7 +110,21 @@ public class DpiService {
                 .destinationIp(asString(row, 1))
                 .protocol(asString(row, 2))
                 .count(asLong(row, 3))
+                .firstSeen(asLocalDateTime(row, 4))
+                .lastSeen(asLocalDateTime(row, 5))
                 .build();
+    }
+
+    /** Coerce a grouped-query timestamp column (MIN/MAX eventTime) to LocalDateTime. */
+    private static LocalDateTime asLocalDateTime(Object[] row, int i) {
+        if (row == null || row.length <= i || row[i] == null) return null;
+        Object v = row[i];
+        if (v instanceof LocalDateTime ldt) return ldt;
+        if (v instanceof java.sql.Timestamp ts) return ts.toLocalDateTime();
+        if (v instanceof java.time.Instant inst) {
+            return LocalDateTime.ofInstant(inst, java.time.ZoneId.systemDefault());
+        }
+        return null;
     }
 
     // ------------------------------------------------------------------

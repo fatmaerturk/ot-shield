@@ -45,6 +45,9 @@ export interface ObservedConnection {
   destinationIp: string;
   protocol: string;
   count: number;
+  /** ISO-8601 of the first/last time this pair was seen (absent on older backend). */
+  firstSeen?: string | null;
+  lastSeen?: string | null;
 }
 
 export interface SpringPage<T> {
@@ -157,9 +160,9 @@ export const dpiService = {
    * the real-traffic edges on the Network Topology page - replaces the
    * hardcoded demo scenario whenever the DPI table has any data.
    */
-  async observedConnections(from?: string, to?: string): Promise<ObservedConnection[]> {
+  async observedConnections(from?: string, to?: string, limit?: number): Promise<ObservedConnection[]> {
     const res = await api.get<ObservedConnection[]>('/api/dpi/observed-connections', {
-      params: clean({ from, to }),
+      params: clean({ from, to, limit }),
     });
     return res.data;
   },
