@@ -599,8 +599,12 @@ export const topologyService = {
       connectionLimit?: number;
     } = {}
   ): Promise<TopologyRawData> {
-    const assetLimit = opts.assetLimit ?? 200;
-    const anomalyLimit = opts.anomalyLimit ?? 500;
+    // Fetch the real asset inventory up to a high bound that covers real OT
+    // deployments (the old 200 silently hid devices on larger sites). The
+    // truncation banner still fires if even this is exceeded, and the edge
+    // cap keeps the drawn graph bounded regardless.
+    const assetLimit = opts.assetLimit ?? 2000;
+    const anomalyLimit = opts.anomalyLimit ?? 1000;
     const connectionLimit = opts.connectionLimit ?? 2000;
 
     // Track per-source errors so the UI can surface a clear diagnostic panel
