@@ -2239,8 +2239,8 @@ const Dashboard: React.FC = () => {
         />
       </div>
 
-      {/* --- 1) En Üst: PCAP Upload & Live Capture Panelleri --- */}
-      <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
+      {/* --- 1) En Üst: PCAP Upload Panel (Live Capture arayüzü kaldırıldı — ingestion yolu SPAN sensörleri) --- */}
+      <div>
         {/* Upload PCAP File Panel */}
         <Panel
           title="Upload PCAP File"
@@ -2287,93 +2287,6 @@ const Dashboard: React.FC = () => {
           )}
         </Panel>
 
-        {/* Live Network Capture Panel */}
-        <div className="bg-white rounded-2xl shadow-sm ring-1 ring-slate-200/70 p-6">
-          <div className="flex items-center justify-between mb-4">
-            <div>
-              <h2 className="text-base font-semibold text-slate-900">Live Network Capture</h2>
-              <p className="text-xs text-slate-500 mt-0.5">Tap the OT network directly - IOA detection runs in real time.</p>
-            </div>
-            <span className={`inline-flex items-center gap-1.5 text-[10px] uppercase tracking-wider font-semibold px-2 py-1 rounded-full ring-1 ${
-              isListening ? 'bg-emerald-50 text-emerald-700 ring-emerald-200' : 'bg-slate-100 text-slate-500 ring-slate-200'
-            }`}>
-              <span className={`w-1.5 h-1.5 rounded-full ${isListening ? 'bg-emerald-500 animate-pulse' : 'bg-slate-400'}`} />
-              {isListening ? 'Live' : 'Idle'}
-            </span>
-          </div>
-          <div className="flex items-center justify-between mb-2">
-            <label className="block text-xs font-semibold text-slate-600 uppercase tracking-wider">
-              Network Interface
-            </label>
-            <button
-              onClick={() => {
-                setSelectedInterface('');
-                setFetchInterfacesError('');
-                setLiveStatusMessage('Refreshing interfaces...');
-                // Re-fetch interfaces
-                const fetchInterfaces = async () => {
-                  try {
-                    const response = await api.get<NetworkInterfaceInfo[]>('/pcap/interfaces');
-                    const interfaces = response.data || [];
-                    setNetworkInterfaces(interfaces);
-                    setLiveStatusMessage('');
-                    if (interfaces.length > 0) {
-                      const defaultInterface = interfaces.find(iface =>
-                        !iface.name.toLowerCase().includes('loopback') &&
-                        !iface.description?.toLowerCase().includes('virtual')
-                      ) || interfaces[0];
-                      if (defaultInterface) {
-                        setSelectedInterface(defaultInterface.name);
-                      }
-                    }
-                  } catch (error: any) {
-                    console.error("Error refreshing interfaces:", error);
-                    setLiveStatusMessage('Failed to refresh interfaces');
-                  }
-                };
-                fetchInterfaces();
-              }}
-              className="text-xs font-semibold text-violet-600 hover:text-violet-800"
-              disabled={isListening}
-            >
-              Refresh
-            </button>
-          </div>
-          <select
-            value={selectedInterface}
-            onChange={(e) => setSelectedInterface(e.target.value)}
-            className="block w-full rounded-lg border border-slate-300 px-3 py-2 text-sm focus:ring-2 focus:ring-violet-500 focus:border-violet-500"
-            disabled={isListening}
-          >
-            <option value="">Select interface</option>
-            {networkInterfaces.map((iface) => (
-              <option key={iface.name} value={iface.name}>
-                {iface.name} ({iface.description})
-              </option>
-            ))}
-          </select>
-          {liveStatusMessage && (
-            <div className="mt-2 text-xs text-slate-500">
-              {liveStatusMessage}
-            </div>
-          )}
-          {fetchInterfacesError && (
-            <div className="mt-2 text-xs text-rose-600">
-              {fetchInterfacesError}
-            </div>
-          )}
-          <button
-            onClick={toggleLiveCapture}
-            className={`mt-4 w-full py-2.5 text-sm font-semibold text-white rounded-xl transition ${
-              isListening
-                ? 'bg-gradient-to-r from-rose-500 to-pink-600 hover:from-rose-600 hover:to-pink-700'
-                : 'bg-gradient-to-r from-violet-600 to-fuchsia-600 hover:from-violet-700 hover:to-fuchsia-700'
-            } disabled:opacity-40 disabled:cursor-not-allowed`}
-            disabled={!selectedInterface}
-          >
-            {isListening ? '⏹ Stop Live Capture' : '▶ Start Live Capture'}
-          </button>
-        </div>
       </div>
 
       {/* --- 1b) Live ingestion (SPAN sensors) CTA - additive; does not alter the upload/live-capture panels above --- */}
@@ -2533,7 +2446,6 @@ const Dashboard: React.FC = () => {
         <nav className="flex flex-wrap gap-1" aria-label="Tabs">
           {[
             { key: 'analysis', label: 'PCAP Analysis', badge: safePacketInfos.length },
-            { key: 'live', label: 'Live Traffic', badge: livePackets.length },
             { key: 'ioa', label: 'Indicators of Attack', badge: ioas.length, danger: ioas.length > 0 },
             { key: 'mitre', label: 'MITRE ATT&CK', badge: detectedMitreIds.length },
             { key: 'dpi', label: 'DPI Activity' },
