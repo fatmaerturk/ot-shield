@@ -2298,7 +2298,6 @@ const Dashboard: React.FC = () => {
           <div>
             <div className="flex items-center gap-2">
               <h3 className="text-sm font-semibold text-slate-900">Live ingestion from SPAN sensors</h3>
-              <span className="inline-flex items-center gap-1 text-[10px] uppercase tracking-wider font-semibold px-2 py-0.5 rounded-full bg-white text-violet-700 ring-1 ring-violet-200">New</span>
             </div>
             <p className="text-xs text-slate-600 mt-1 max-w-2xl">
               Mirror your OT segment to a sensor and OTShield ingests it continuously - the same analysis pipeline as a manual upload, hands-free. Track which sensors are feeding the platform and how much.
