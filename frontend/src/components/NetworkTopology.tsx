@@ -519,7 +519,7 @@ const NetworkTopology: React.FC<NetworkTopologyProps> = ({ embedded = false }) =
               enabled: true,
               direction: 'DU', // Down → Up so that L0 (field) is at the bottom
               sortMethod: 'directed',
-              levelSeparation: 150,
+              levelSeparation: 165,
               nodeSpacing: 240,
               treeSpacing: 300,
             },
@@ -556,8 +556,8 @@ const NetworkTopology: React.FC<NetworkTopologyProps> = ({ embedded = false }) =
         font: { color: '#111827', size: 12, face: 'Inter, system-ui, sans-serif' },
       },
       edges: {
-        smooth: { enabled: true, type: 'curvedCW', roundness: 0.15 },
-        arrows: { to: { enabled: true, scaleFactor: 0.6 } },
+        smooth: { enabled: true, type: 'curvedCW', roundness: 0.2 },
+        arrows: { to: { enabled: true, scaleFactor: 0.5 } },
         font: { size: 10, align: 'middle' },
       },
     };
@@ -681,6 +681,52 @@ const NetworkTopology: React.FC<NetworkTopologyProps> = ({ embedded = false }) =
       }
     }
 
+    // --- Focus highlight (Dragos/Claroty "trace this device") ---------------
+    // Selecting a node emphasizes it and its direct conduits while dimming the
+    // rest of the map, so an analyst can read one device's reachability at a
+    // glance. Pure restyle of the live DataSets - no layout change.
+    const restoreAll = () => {
+      const nds = nodesDsRef.current;
+      const eds = edgesDsRef.current;
+      if (nds) nds.update(detailNodes.map((n) => ({
+        ...buildVisNode(n, viewMode, n.ip ? coverageByIp.get(n.ip) : undefined),
+        opacity: 1,
+      })));
+      if (eds) eds.update(detailEdges.map((e) => {
+        const base = buildVisEdge(e, viewMode);
+        return { ...base, color: { ...(base.color as any), opacity: e.isBaseline ? 0.7 : 0.95 } };
+      }));
+    };
+    const focusOn = (id: string) => {
+      const nds = nodesDsRef.current;
+      const eds = edgesDsRef.current;
+      const keepNodes = new Set<string>([id]);
+      const keepEdges = new Set<string>();
+      for (const e of detailEdges) {
+        if (e.source === id || e.target === id) {
+          keepNodes.add(e.source);
+          keepNodes.add(e.target);
+          keepEdges.add(e.id);
+        }
+      }
+      if (nds) nds.update(detailNodes.map((n) => {
+        const base = buildVisNode(n, viewMode, n.ip ? coverageByIp.get(n.ip) : undefined);
+        if (keepNodes.has(n.id)) return { ...base, opacity: 1 };
+        return {
+          ...base,
+          opacity: 0.16,
+          color: { ...(base.color as any), border: '#CBD5E1' },
+          font: { ...(base.font as any), color: 'rgba(148,163,184,0.55)', background: 'rgba(255,255,255,0.45)' },
+          shadow: { enabled: false },
+        };
+      }));
+      if (eds) eds.update(detailEdges.map((e) => {
+        const base = buildVisEdge(e, viewMode);
+        if (keepEdges.has(e.id)) return { ...base, color: { ...(base.color as any), opacity: 1 } };
+        return { ...base, color: { color: '#E2E8F0', highlight: '#111827', opacity: 0.22 } };
+      }));
+    };
+
     network.on('click', (params: any) => {
       if (params.nodes && params.nodes.length > 0) {
         const id = params.nodes[0];
@@ -692,8 +738,10 @@ const NetworkTopology: React.FC<NetworkTopologyProps> = ({ embedded = false }) =
         }
         const node = detailNodes.find((n) => n.id === id) || null;
         setSelected(node);
+        if (!isOverview) focusOn(id);
       } else {
         setSelected(null);
+        if (!isOverview) restoreAll();
       }
     });
 
@@ -2016,6 +2064,18 @@ const buildVisNode = (n: TopologyNode, mode: ViewMode, dec?: NodeDeception) => {
     title: buildNodeTooltip(n),
     borderWidth: decWidth ?? (n.worstSeverity === 'CRITICAL' ? 4 : 2.5),
     size: n.worstSeverity === 'CRITICAL' ? 28 : 24,
+    // Soft depth + a readable label chip so names stay legible over the zone
+    // bands (Claroty-style map polish).
+    shadow: { enabled: true, color: 'rgba(15,23,42,0.18)', size: 10, x: 0, y: 3 },
+    font: {
+      size: 11,
+      color: '#475569',
+      face: 'Inter, system-ui, sans-serif',
+      background: 'rgba(255,255,255,0.9)',
+      strokeWidth: 0,
+      vadjust: 2,
+    },
+    opacity: 1,
   };
 };
 
@@ -2024,7 +2084,7 @@ const buildVisEdge = (e: TopologyEdge, mode: ViewMode) => {
   const isNew = Boolean(e.analytics?.isNewInWindow);
   const color = isNew
     ? '#C026D3' // fuchsia - never-seen-before communication in baseline
-    : e.isBaseline ? '#9CA3AF'
+    : e.isBaseline ? '#C6CDD6' // soft slate - baseline recedes, anomalies pop
     : SEVERITY_COLOR[e.severity];
 
   // Thickness: severity sets the floor; windowCount bumps it further so busy
@@ -2058,9 +2118,9 @@ const buildVisEdge = (e: TopologyEdge, mode: ViewMode) => {
     id: e.id,
     from: e.source,
     to: e.target,
-    color: { color, highlight: '#111827' },
+    color: { color, highlight: '#111827', opacity: e.isBaseline ? 0.7 : 0.95 },
     width,
-    dashes: e.isBaseline ? [4, 4] : (e.severity === 'INFO' ? [2, 2] : false),
+    dashes: e.isBaseline ? [4, 5] : (e.severity === 'INFO' ? [2, 2] : false),
     label,
     font: isNew
       ? { size: 11, color: '#86198F', background: '#FDF4FF', strokeWidth: 0, align: 'middle', bold: true }
