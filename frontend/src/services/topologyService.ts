@@ -137,11 +137,6 @@ export interface TopologyGraph {
   edges: TopologyEdge[];
   generatedAt: string;
   isDemo?: boolean;
-  scenario?: {
-    title: string;
-    summary: string;
-    steps: string[];
-  };
   stats: {
     assetCount: number;
     unknownIpCount: number;
@@ -280,13 +275,11 @@ export interface TopologyRawData {
   assets: BackendAsset[];
   anomalies: Anomaly[];
   baselineConnections: BaselineConnection[];
-  scenario?: TopologyGraph['scenario'];
   isDemo: boolean;
   generatedAt: string;
   /**
    * Per-source counts + error flags so the UI can show a diagnostic panel
-   * explaining *why* the graph looks the way it does (empty? demo? partial
-   * failure?). Populated by `getRawData`; absent on direct `demoRawData()`.
+   * explaining *why* the graph looks the way it does (empty? partial failure?).
    */
   diagnostics?: {
     assetCount: number;
@@ -295,7 +288,6 @@ export interface TopologyRawData {
     assetsError: boolean;
     anomaliesError: boolean;
     observedConnectionsError: boolean;
-    fellBackToDemo: boolean;
     /** True when every real source is empty (but APIs succeeded). */
     allEmpty: boolean;
     /** True when the asset list hit its fetch cap - more assets exist server-side. */
@@ -305,204 +297,10 @@ export interface TopologyRawData {
   };
 }
 
-// --- Demo fallback data -----------------------------------------------------
-
-/** Returns the demo dataset in raw form so the UI can apply its own time filter. */
-const demoRawData = (): TopologyRawData => {
-  // --- Story -----------------------------------------------------------------
-  // An external threat actor lands a phishing payload on a corporate
-  // Engineering Workstation. From there the attacker pivots down the Purdue
-  // stack - Historian → SCADA → HMI → PLC - and finally issues a malicious
-  // write to a pump actuator. A secondary exfil channel sends Historian
-  // data back out via HTTPS.
-  //
-  // Node count kept deliberately small (10) so the graph reads like a story
-  // rather than a blizzard of endpoints.
-
-  // Spread the 7 attack-chain timestamps over the last ~28 minutes so the
-  // timeline histogram tells a story when the user scrubs back and forth.
-  const now = Date.now();
-  const minutesAgo = (m: number) => new Date(now - m * 60_000).toISOString();
-
-  const assets: BackendAsset[] = [
-    // --- DMZ zone ---------------------------------------------------------
-    {
-      id: 'fw-01', name: 'Perimeter Firewall', ipAddress: '192.168.100.1',
-      purdueLevel: 'LEVEL_5', criticalityLevel: 'HIGH',
-      manufacturer: 'Fortinet', model: 'FortiGate 200F', assetType: 'Firewall',
-      location: 'DMZ Rack', department: 'IT Security',
-      isOnline: true, riskScore: 35, vulnerabilityCount: 1,
-    },
-    // --- Enterprise zone (L3-L4) -----------------------------------------
-    {
-      id: 'ws-eng-01', name: 'Engineering Workstation', ipAddress: '10.20.5.42',
-      purdueLevel: 'LEVEL_4', criticalityLevel: 'HIGH',
-      manufacturer: 'Dell', model: 'OptiPlex 7090', assetType: 'Workstation',
-      location: 'Corporate Office', department: 'Engineering',
-      isOnline: true, riskScore: 71, vulnerabilityCount: 4,
-    },
-    {
-      id: 'hist-01', name: 'PI Historian', ipAddress: '10.30.3.15',
-      purdueLevel: 'LEVEL_3', criticalityLevel: 'HIGH',
-      manufacturer: 'OSIsoft', model: 'PI Server 2018', assetType: 'Historian',
-      location: 'Operations Data Center', department: 'Operations',
-      isOnline: true, riskScore: 62, vulnerabilityCount: 2,
-    },
-    // --- Control zone (L1-L2) --------------------------------------------
-    {
-      id: 'scada-01', name: 'Wonderware SCADA', ipAddress: '10.40.2.10',
-      purdueLevel: 'LEVEL_2', criticalityLevel: 'CRITICAL',
-      manufacturer: 'AVEVA (Wonderware)', model: 'System Platform 2020', assetType: 'SCADA',
-      location: 'Control Room', department: 'Operations',
-      isOnline: true, riskScore: 88, vulnerabilityCount: 3,
-    },
-    {
-      id: 'hmi-01', name: 'WinCC HMI', ipAddress: '10.40.2.51',
-      purdueLevel: 'LEVEL_2', criticalityLevel: 'HIGH',
-      manufacturer: 'Siemens', model: 'WinCC V7.5', assetType: 'HMI',
-      location: 'Control Room', department: 'Operations',
-      isOnline: true, riskScore: 66, vulnerabilityCount: 2,
-    },
-    {
-      id: 'plc-01', name: 'S7-1500 Main PLC', ipAddress: '10.40.1.21',
-      purdueLevel: 'LEVEL_1', criticalityLevel: 'CRITICAL',
-      manufacturer: 'Siemens', model: 'S7-1500 CPU 1515', assetType: 'PLC',
-      location: 'Control Cabinet A', department: 'Operations',
-      isOnline: true, riskScore: 83, vulnerabilityCount: 2,
-    },
-    {
-      id: 'rtu-01', name: 'RTU-01 (Substation)', ipAddress: '10.40.1.35',
-      purdueLevel: 'LEVEL_1', criticalityLevel: 'HIGH',
-      manufacturer: 'Schneider Electric', model: 'SCADAPack 474', assetType: 'RTU',
-      location: 'Substation', department: 'Operations',
-      isOnline: true, riskScore: 54, vulnerabilityCount: 1,
-    },
-    // --- Field zone (L0) --------------------------------------------------
-    {
-      id: 'sensor-01', name: 'Pressure Sensor P-101', ipAddress: '10.40.0.11',
-      purdueLevel: 'LEVEL_0', criticalityLevel: 'MEDIUM',
-      manufacturer: 'Endress+Hauser', model: 'Cerabar PMC71', assetType: 'Sensor',
-      location: 'Plant Floor', department: 'Operations',
-      isOnline: true, riskScore: 22, vulnerabilityCount: 0,
-    },
-    {
-      id: 'pump-01', name: 'Cooling Pump Actuator', ipAddress: '10.40.0.21',
-      purdueLevel: 'LEVEL_0', criticalityLevel: 'CRITICAL',
-      manufacturer: 'Schneider Electric', model: 'Altivar 630', assetType: 'Pump Actuator',
-      location: 'Plant Floor', department: 'Operations',
-      isOnline: true, riskScore: 78, vulnerabilityCount: 1,
-    },
-  ];
-
-  // External attacker (external IP is injected as an unknown node via the
-  // anomaly chain; no asset record exists for it - that's the point).
-  const ATTACKER = '185.10.22.77';
-
-  // Attack chain - each step is an anomaly record. Timestamps are staggered
-  // (~4-5 min apart) to give the timeline a meaningful distribution.
-  const mkAnomaly = (m: number, a: Partial<Anomaly>): Anomaly => {
-    const ts = minutesAgo(m);
-    return {
-      status: 'DETECTED',
-      detectedAt: ts, createdAt: ts, createdBy: 'ids',
-      isActive: true, isEscalated: false, isAcknowledged: false,
-      isResolved: false, isFalsePositive: false,
-      ...a,
-    } as Anomaly;
-  };
-
-  const anomalies: Anomaly[] = [
-    mkAnomaly(28, {
-      id: 'demo-a1', title: 'Inbound C2 beacon from known-bad IP',
-      anomalyType: 'C2_COMMS', severity: 'HIGH',
-      sourceIp: ATTACKER, destinationIp: '10.20.5.42', protocol: 'HTTPS',
-      isEscalated: true,
-    }),
-    mkAnomaly(23, {
-      id: 'demo-a2', title: 'Lateral movement: Workstation → Historian',
-      anomalyType: 'LATERAL_MOVEMENT', severity: 'HIGH',
-      sourceIp: '10.20.5.42', destinationIp: '10.30.3.15', protocol: 'SMB',
-    }),
-    mkAnomaly(18, {
-      id: 'demo-a3', title: 'Historian → SCADA OPC abuse',
-      anomalyType: 'PROTOCOL_ABUSE', severity: 'HIGH',
-      sourceIp: '10.30.3.15', destinationIp: '10.40.2.10', protocol: 'OPC-UA',
-    }),
-    mkAnomaly(14, {
-      id: 'demo-a4', title: 'Suspicious command: SCADA → HMI',
-      anomalyType: 'BEHAVIORAL', severity: 'MEDIUM',
-      sourceIp: '10.40.2.10', destinationIp: '10.40.2.51', protocol: 'OPC',
-    }),
-    mkAnomaly(10, {
-      id: 'demo-a5', title: 'Unauthorized S7 write to PLC',
-      anomalyType: 'PROTOCOL_ABUSE', severity: 'CRITICAL',
-      sourceIp: '10.40.2.51', destinationIp: '10.40.1.21', protocol: 'S7',
-      isEscalated: true,
-    }),
-    mkAnomaly(6, {
-      id: 'demo-a6', title: 'PLC → Pump: out-of-range setpoint',
-      anomalyType: 'SAFETY_VIOLATION', severity: 'CRITICAL',
-      sourceIp: '10.40.1.21', destinationIp: '10.40.0.21', protocol: 'Modbus',
-      isEscalated: true,
-    }),
-    mkAnomaly(3, {
-      id: 'demo-a7', title: 'Historian exfil to external host',
-      anomalyType: 'DATA_EXFIL', severity: 'HIGH',
-      sourceIp: '10.30.3.15', destinationIp: ATTACKER, protocol: 'HTTPS',
-    }),
-  ];
-
-  // Benign baseline traffic - shows the operator what "normal" looks like.
-  const baselineConnections: BaselineConnection[] = [
-    { sourceIp: '10.40.0.11', destinationIp: '10.40.1.21', protocol: 'Modbus' },   // Sensor → PLC polling
-    { sourceIp: '10.40.1.21', destinationIp: '10.40.2.10', protocol: 'OPC-UA' },   // PLC → SCADA telemetry
-    { sourceIp: '10.40.1.35', destinationIp: '10.40.2.10', protocol: 'DNP3' },     // RTU → SCADA
-    { sourceIp: '10.40.2.10', destinationIp: '10.30.3.15', protocol: 'OPC-UA' },   // SCADA → Historian archive
-    { sourceIp: '192.168.100.1', destinationIp: '10.20.5.42', protocol: 'HTTPS' }, // Firewall → WS permitted
-  ];
-
-  const scenario: TopologyGraph['scenario'] = {
-    title: 'Simulated Attack Chain - Phishing → ICS Pivot',
-    summary:
-      'An attacker at 185.10.22.77 gained initial access on an engineering workstation and ' +
-      'moved laterally down the Purdue stack to manipulate a pump actuator. A secondary exfil ' +
-      'channel is pulling historian data out over HTTPS.',
-    steps: [
-      '1. Initial access: C2 beacon from 185.10.22.77 on Engineering Workstation',
-      '2. Lateral movement: Workstation → PI Historian via SMB',
-      '3. Zone crossing: Historian → Wonderware SCADA via OPC-UA (Enterprise → Control)',
-      '4. Command injection: SCADA → WinCC HMI, then HMI → S7-1500 PLC via S7',
-      '5. Physical impact: PLC issues out-of-range setpoint to the Cooling Pump (Control → Field)',
-      '6. Data exfiltration: PI Historian → 185.10.22.77 over HTTPS',
-    ],
-  };
-
-  return {
-    assets,
-    anomalies,
-    baselineConnections,
-    scenario,
-    isDemo: true,
-    generatedAt: new Date().toISOString(),
-  };
-};
-
-/** Convenience - build a full graph from the demo dataset (kept for callers
- *  that want a one-shot graph without time filtering). */
-const demoGraph = (): TopologyGraph => {
-  const raw = demoRawData();
-  return buildGraph(raw.assets, raw.anomalies, {
-    demo: raw.isDemo,
-    scenario: raw.scenario,
-    baselineConnections: raw.baselineConnections,
-  });
-};
-
 // --- Graph construction -----------------------------------------------------
 
 export interface BuildGraphOptions {
   demo?: boolean;
-  scenario?: TopologyGraph['scenario'];
   baselineConnections?: BaselineConnection[];
   /**
    * Phase-2 analytics context. When provided, every edge gets an `analytics`
@@ -773,7 +571,6 @@ export const buildGraph = (
     edges: edgesList,
     generatedAt: new Date().toISOString(),
     isDemo: opts.demo,
-    scenario: opts.scenario,
     stats: {
       assetCount: assets.length,
       unknownIpCount,
@@ -795,12 +592,6 @@ export const topologyService = {
     opts: {
       assetLimit?: number;
       anomalyLimit?: number;
-      /**
-       * When true, return the hardcoded attack-scenario dataset instead of
-       * calling the backend. Use this for the Network Topology "Show demo
-       * scenario" toggle.
-       */
-      forceDemo?: boolean;
       /** ISO-8601 local date-time window passed to observed-connections (live mode). */
       from?: string;
       to?: string;
@@ -811,10 +602,6 @@ export const topologyService = {
     const assetLimit = opts.assetLimit ?? 200;
     const anomalyLimit = opts.anomalyLimit ?? 500;
     const connectionLimit = opts.connectionLimit ?? 2000;
-
-    if (opts.forceDemo) {
-      return demoRawData();
-    }
 
     // Track per-source errors so the UI can surface a clear diagnostic panel
     // ("assets 200 OK, anomalies 500, dpi 404") instead of silently falling
@@ -908,26 +695,11 @@ export const topologyService = {
       assets.length === 0 && anomalies.length === 0 && baselineConnections.length === 0;
     const allFailed = assetsError && anomaliesError && observedConnectionsError;
 
-    // CRITICAL: we NO LONGER fall back to demo just because the DB happens
-    // to be empty. An empty graph is a valid state (fresh install, no pcap
-    // uploaded yet) and silently showing fake attack scenarios made users
-    // think they were looking at their real network. We only fall back when
-    // *every* real source errored (network down, backend unreachable).
+    // Never fabricate. If every real source failed (backend unreachable /
+    // network down), surface a hard error so the UI shows its error state -
+    // we do NOT fall back to a fake attack scenario.
     if (allFailed) {
-      const demo = demoRawData();
-      return {
-        ...demo,
-        diagnostics: {
-          assetCount: 0,
-          anomalyCount: 0,
-          observedConnectionCount: 0,
-          assetsError: true,
-          anomaliesError: true,
-          observedConnectionsError: true,
-          fellBackToDemo: true,
-          allEmpty: false,
-        },
-      };
+      throw new Error('Could not reach the backend: assets, anomalies and DPI all failed to load.');
     }
 
     return {
@@ -943,7 +715,6 @@ export const topologyService = {
         assetsError,
         anomaliesError,
         observedConnectionsError,
-        fellBackToDemo: false,
         allEmpty,
         assetsTruncated: assets.length >= assetLimit,
         observedConnectionsTruncated: baselineConnections.length >= connectionLimit,
@@ -956,18 +727,14 @@ export const topologyService = {
    * not need the raw dataset.
    */
   async getTopology(
-    opts: { assetLimit?: number; anomalyLimit?: number; forceDemo?: boolean } = {}
+    opts: { assetLimit?: number; anomalyLimit?: number } = {}
   ): Promise<TopologyGraph> {
     const raw = await this.getRawData(opts);
     return buildGraph(raw.assets, raw.anomalies, {
       demo: raw.isDemo,
-      scenario: raw.scenario,
       baselineConnections: raw.baselineConnections,
     });
   },
-
-  demoGraph,
-  demoRawData,
 };
 
 export default topologyService;

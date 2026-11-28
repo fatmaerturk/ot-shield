@@ -98,8 +98,8 @@ const computeFullRange = (anomalies: Anomaly[], baseline: BaselineConnection[] =
     consider(a.detectedAt ? new Date(a.detectedAt).getTime() : NaN);
   }
   // Real pcap-derived edges carry first/last-seen timestamps now, so the
-  // scrubber's range reflects actual traffic - not just anomalies. Demo/old
-  // backends omit them and are simply skipped here.
+  // scrubber's range reflects actual traffic - not just anomalies. An older
+  // backend omits them and is simply skipped here.
   for (const b of baseline) {
     if (b.firstSeen !== undefined) consider(b.firstSeen);
     if (b.lastSeen !== undefined) consider(b.lastSeen);
@@ -211,15 +211,6 @@ const NetworkTopology: React.FC<NetworkTopologyProps> = ({ embedded = false }) =
     }
   };
 
-  const [scenarioOpen, setScenarioOpen] = useState<boolean>(true);
-  /**
-   * Explicit "Show demo scenario" toggle. Defaults to false so a fresh
-   * install shows an empty graph (with a diagnostic panel explaining why)
-   * instead of the hardcoded attack simulation - that had been confusing
-   * users into thinking the fake attack was coming from their own network.
-   */
-  const [showDemo, setShowDemo] = useState<boolean>(false);
-
   // --- User bootstrap -------------------------------------------------------
   useEffect(() => {
     const raw = localStorage.getItem('user');
@@ -239,7 +230,7 @@ const NetworkTopology: React.FC<NetworkTopologyProps> = ({ embedded = false }) =
       const w = timeWindowRef.current;
       const from = opts?.live && w ? toLocalIso(w.start) : undefined;
       const to = opts?.live && w ? toLocalIso(w.end) : undefined;
-      const raw = await topologyService.getRawData({ forceDemo: showDemo, from, to });
+      const raw = await topologyService.getRawData({ from, to });
       setRawData(raw);
       // On first load, initialize the timeline window to cover the full range.
       const full = computeFullRange(raw.anomalies, raw.baselineConnections);
@@ -260,7 +251,7 @@ const NetworkTopology: React.FC<NetworkTopologyProps> = ({ embedded = false }) =
   useEffect(() => {
     loadGraph();
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [showDemo]);
+  }, []);
 
   // --- Live refresh (only when isLive) --------------------------------------
   useEffect(() => {
@@ -312,7 +303,6 @@ const NetworkTopology: React.FC<NetworkTopologyProps> = ({ embedded = false }) =
       : rawData.baselineConnections;
     return buildGraph(rawData.assets, filteredAnomalies, {
       demo: rawData.isDemo,
-      scenario: rawData.scenario,
       baselineConnections: filteredBaseline,
       analytics: (w && baselineEnd !== null)
         ? {
@@ -695,15 +685,9 @@ const NetworkTopology: React.FC<NetworkTopologyProps> = ({ embedded = false }) =
           </div>
           <div className="flex items-center gap-2">
             {graph && !loading && (
-              <span
-                className={`inline-flex items-center gap-1.5 px-2 py-0.5 rounded-full text-[10px] font-bold ${
-                  graph.isDemo
-                    ? 'bg-amber-500 text-white'
-                    : 'bg-emerald-600 text-white'
-                }`}
-              >
+              <span className="inline-flex items-center gap-1.5 px-2 py-0.5 rounded-full text-[10px] font-bold bg-emerald-600 text-white">
                 <span className="w-1.5 h-1.5 rounded-full bg-white animate-pulse" />
-                {graph.isDemo ? 'DEMO' : 'LIVE'}
+                LIVE
               </span>
             )}
             <button
@@ -777,21 +761,6 @@ const NetworkTopology: React.FC<NetworkTopologyProps> = ({ embedded = false }) =
             </div>
             <div className="flex flex-wrap items-center gap-2">
               <button
-                onClick={() => setShowDemo((v) => !v)}
-                title={
-                  showDemo
-                    ? 'Currently showing the built-in demo attack scenario. Click to switch back to your real data.'
-                    : 'Load a scripted demo attack chain (phishing → ICS pivot) for exploring the UI.'
-                }
-                className={`px-3 py-2 rounded-xl text-sm font-semibold transition ${
-                  showDemo
-                    ? 'bg-amber-400/90 text-amber-950 hover:bg-amber-300'
-                    : 'bg-white/10 ring-1 ring-white/20 text-white hover:bg-white/15 backdrop-blur-sm'
-                }`}
-              >
-                {showDemo ? 'Showing demo scenario' : 'Show demo scenario'}
-              </button>
-              <button
                 onClick={() => loadGraph()}
                 disabled={isRefreshing}
                 className="px-4 py-2 rounded-xl text-sm font-semibold bg-white text-violet-700 hover:bg-violet-50 shadow-lg shadow-black/10 disabled:opacity-60 transition"
@@ -802,32 +771,17 @@ const NetworkTopology: React.FC<NetworkTopologyProps> = ({ embedded = false }) =
           </div>
         </div>
 
-        {/* Mode banner - impossible-to-miss indicator of whether the graph
-            currently shows DEMO data or LIVE pcap-derived data. */}
+        {/* Live-data summary banner. */}
         {graph && !loading && (
-          <div
-            className={`rounded-lg border px-4 py-2 flex items-center gap-3 text-sm ${
-              graph.isDemo
-                ? 'bg-amber-100 border-amber-300 text-amber-900'
-                : 'bg-emerald-50 border-emerald-300 text-emerald-900'
-            }`}
-          >
-            <span
-              className={`inline-flex items-center gap-1.5 px-2 py-0.5 rounded-full text-xs font-bold ${
-                graph.isDemo
-                  ? 'bg-amber-500 text-white'
-                  : 'bg-emerald-600 text-white'
-              }`}
-            >
+          <div className="rounded-lg border px-4 py-2 flex items-center gap-3 text-sm bg-emerald-50 border-emerald-300 text-emerald-900">
+            <span className="inline-flex items-center gap-1.5 px-2 py-0.5 rounded-full text-xs font-bold bg-emerald-600 text-white">
               <span className="w-1.5 h-1.5 rounded-full bg-white animate-pulse" />
-              {graph.isDemo ? 'DEMO MODE' : 'LIVE DATA'}
+              LIVE DATA
             </span>
             <span>
-              {graph.isDemo
-                ? 'You are looking at a scripted attack scenario. None of this is your real network.'
-                : rawData?.diagnostics
-                  ? `Showing live data from your backend: ${rawData.diagnostics.assetCount} asset(s), ${rawData.diagnostics.anomalyCount} anomaly record(s), ${rawData.diagnostics.observedConnectionCount} DPI pair(s).`
-                  : 'Showing live data from your backend.'}
+              {rawData?.diagnostics
+                ? `Showing live data from your backend: ${rawData.diagnostics.assetCount} asset(s), ${rawData.diagnostics.anomalyCount} anomaly record(s), ${rawData.diagnostics.observedConnectionCount} DPI pair(s).`
+                : 'Showing live data from your backend.'}
             </span>
           </div>
         )}
@@ -835,7 +789,7 @@ const NetworkTopology: React.FC<NetworkTopologyProps> = ({ embedded = false }) =
         {/* Truncation notice - the asset list or observed-connections hit their
             fetch cap, so the graph shows a representative subset (busiest first)
             rather than silently dropping data with no explanation. */}
-        {!loading && rawData?.diagnostics && !rawData.isDemo &&
+        {!loading && rawData?.diagnostics &&
           (rawData.diagnostics.assetsTruncated || rawData.diagnostics.observedConnectionsTruncated) && (
           <div className="rounded-lg border border-amber-300 bg-amber-50 px-4 py-2 text-sm text-amber-900 flex items-center gap-2">
             <svg className="w-4 h-4 flex-shrink-0" fill="none" stroke="currentColor" viewBox="0 0 24 24">
@@ -870,22 +824,10 @@ const NetworkTopology: React.FC<NetworkTopologyProps> = ({ embedded = false }) =
         )}
 
         {/* Diagnostic panel - shows operators exactly which real data sources
-            populated this graph so they aren't left guessing whether the view
-            is demo or real. Also renders an "empty DB" hint when the topology
-            is legitimately blank. */}
-        {rawData?.diagnostics && !rawData.isDemo && (
-          <DataSourcePanel
-            diagnostics={rawData.diagnostics}
-            onShowDemo={() => setShowDemo(true)}
-          />
-        )}
-        {rawData?.isDemo && rawData.diagnostics?.fellBackToDemo && (
-          <div className="rounded-lg border border-red-300 bg-red-50 px-4 py-2 text-sm text-red-800">
-            <span className="font-semibold">Backend unreachable.</span> All three
-            data sources (/api/assets, anomalies, /api/dpi/observed-connections)
-            failed. Showing the built-in demo scenario as a placeholder. Check
-            the backend service and click <span className="font-mono">Refresh</span>.
-          </div>
+            populated this graph, and an "empty DB" hint when it is legitimately
+            blank, so they are never left guessing. */}
+        {rawData?.diagnostics && (
+          <DataSourcePanel diagnostics={rawData.diagnostics} />
         )}
 
         {/* Icon legend - which device types are present in this view */}
@@ -902,41 +844,6 @@ const NetworkTopology: React.FC<NetworkTopologyProps> = ({ embedded = false }) =
                 <span>{ICON_LABEL[key]}</span>
               </div>
             ))}
-          </div>
-        )}
-
-        {/* Scenario banner - only shown when demo scenario data is loaded */}
-        {graph?.isDemo && graph.scenario && (
-          <div className="rounded-lg border border-amber-200 bg-amber-50 px-4 py-3">
-            <div className="flex items-start justify-between gap-2">
-              <div>
-                <div className="text-xs uppercase tracking-wide text-amber-700 font-semibold">
-                  Demo scenario
-                </div>
-                <div className="text-sm font-semibold text-amber-900">
-                  {graph.scenario.title}
-                </div>
-                <div className="text-xs text-amber-800 mt-1">
-                  {graph.scenario.summary}
-                </div>
-              </div>
-              <button
-                onClick={() => setScenarioOpen((v) => !v)}
-                className="text-xs font-medium text-amber-800 hover:text-amber-900 underline"
-              >
-                {scenarioOpen ? 'Hide steps' : 'Show steps'}
-              </button>
-            </div>
-            {scenarioOpen && (
-              <ol className="mt-2 space-y-1 text-xs text-amber-900 list-none">
-                {graph.scenario.steps.map((s, i) => (
-                  <li key={i} className="flex gap-2">
-                    <span className="flex-shrink-0 font-mono text-amber-700">→</span>
-                    <span>{s}</span>
-                  </li>
-                ))}
-              </ol>
-            )}
           </div>
         )}
 
@@ -1175,8 +1082,7 @@ const KpiCard: React.FC<{ label: string; value: number | string; tone: 'blue' | 
  */
 const DataSourcePanel: React.FC<{
   diagnostics: NonNullable<TopologyRawData['diagnostics']>;
-  onShowDemo: () => void;
-}> = ({ diagnostics, onShowDemo }) => {
+}> = ({ diagnostics }) => {
   const {
     assetCount, anomalyCount, observedConnectionCount,
     assetsError, anomaliesError, observedConnectionsError, allEmpty,
@@ -1203,12 +1109,6 @@ const DataSourcePanel: React.FC<{
               Assets: {assetCount} · Anomalies: {anomalyCount} · Observed DPI pairs: {observedConnectionCount}
             </div>
           </div>
-          <button
-            onClick={onShowDemo}
-            className="flex-shrink-0 px-3 py-1.5 text-xs font-medium rounded-md bg-white border border-gray-300 text-gray-700 hover:bg-gray-100"
-          >
-            Explore demo instead
-          </button>
         </div>
       </div>
     );
