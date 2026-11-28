@@ -103,6 +103,8 @@ const App: React.FC = () => {
             <Route path="/compliance/nis2" element={<PrivateRoute><NIS2Compliance /></PrivateRoute>} />
             <Route path="/compliance/iec62443" element={<PrivateRoute><IEC62443Compliance /></PrivateRoute>} />
             <Route path="/network-topology" element={<PrivateRoute><NetworkTopology /></PrivateRoute>} />
+            {/* Backwards-compatible: old/typed /topology URLs land on the real page */}
+            <Route path="/topology" element={<Navigate to="/network-topology" replace />} />
             <Route path="/decoy" element={<PrivateRoute><Decoy /></PrivateRoute>} />
             <Route path="/honeytokens" element={<PrivateRoute><Honeytoken /></PrivateRoute>} />
             <Route path="/engage" element={<PrivateRoute><Engage /></PrivateRoute>} />
@@ -120,6 +122,8 @@ const App: React.FC = () => {
             <Route path="/research/inventory" element={<PrivateRoute><ResearchRoute /></PrivateRoute>} />
             <Route path="/research/ports" element={<PrivateRoute><ResearchRoute /></PrivateRoute>} />
             <Route path="/" element={<RootRedirect />} />
+            {/* Catch-all: an unknown URL redirects home instead of rendering a blank page */}
+            <Route path="*" element={<Navigate to="/" replace />} />
           </Routes>
         </Suspense>
       </Router>

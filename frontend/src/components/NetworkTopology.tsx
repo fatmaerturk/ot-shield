@@ -830,7 +830,7 @@ const NetworkTopology: React.FC<NetworkTopologyProps> = ({ embedded = false }) =
               </span>
             )}
             <button
-              onClick={() => navigate('/topology')}
+              onClick={() => navigate('/network-topology')}
               className="text-xs font-medium text-blue-700 hover:text-blue-800 hover:underline"
               title="Open the full Network Topology page with filters, timeline and detail panel"
             >
@@ -872,7 +872,7 @@ const NetworkTopology: React.FC<NetworkTopologyProps> = ({ embedded = false }) =
                   <ZoneOverviewSvg
                     zones={visBundle.zones}
                     conduits={visBundle.conduits}
-                    onFocusZone={() => navigate('/topology')}
+                    onFocusZone={() => navigate('/network-topology')}
                   />
                 </div>
               )}
