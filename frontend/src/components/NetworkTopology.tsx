@@ -369,6 +369,8 @@ const NetworkTopology: React.FC<NetworkTopologyProps> = ({ embedded = false }) =
         edges: [] as any[],
         detailNodes: [] as TopologyNode[],
         detailEdges: [] as TopologyEdge[],
+        zones: [] as ZoneAgg[],
+        conduits: [] as Conduit[],
       };
     }
     const isOverview = overviewMode && !focusZone;
@@ -376,10 +378,12 @@ const NetworkTopology: React.FC<NetworkTopologyProps> = ({ embedded = false }) =
       const { zones, conduits } = aggregateZones(filteredGraph);
       return {
         isOverview: true,
-        nodes: zones.map(buildZoneVisNode),
-        edges: conduits.map(buildConduitVisEdge),
+        nodes: [] as any[],      // overview is drawn as crisp SVG, not vis-network
+        edges: [] as any[],
         detailNodes: [] as TopologyNode[],
         detailEdges: [] as TopologyEdge[],
+        zones,
+        conduits,
       };
     }
     // Detail view: when a zone is focused, scope to just that zone's members.
@@ -396,6 +400,8 @@ const NetworkTopology: React.FC<NetworkTopologyProps> = ({ embedded = false }) =
       edges: detailEdges.map((e) => buildVisEdge(e, viewMode)),
       detailNodes,
       detailEdges,
+      zones: [] as ZoneAgg[],
+      conduits: [] as Conduit[],
     };
   }, [filteredGraph, overviewMode, focusZone, viewMode, coverageByIp]);
 
@@ -479,6 +485,17 @@ const NetworkTopology: React.FC<NetworkTopologyProps> = ({ embedded = false }) =
   useEffect(() => {
     if (!containerRef.current || !filteredGraph) return;
     const { isOverview, detailNodes, detailEdges } = visBundle;
+
+    // The zone overview is rendered as a crisp SVG overlay (ZoneOverviewSvg),
+    // not vis-network. Tear down any existing network so the overlay shows a
+    // clean surface, and skip building a graph here.
+    if (isOverview) {
+      if (networkRef.current) { networkRef.current.destroy(); networkRef.current = null; }
+      nodesDsRef.current = null;
+      edgesDsRef.current = null;
+      prevLayoutKeyRef.current = 'overview';
+      return;
+    }
 
     const nodes = new DataSet<any>(visBundle.nodes);
     const edges = new DataSet<any>(visBundle.edges);
@@ -801,6 +818,16 @@ const NetworkTopology: React.FC<NetworkTopologyProps> = ({ embedded = false }) =
                 className="absolute inset-0 z-10"
                 style={{ background: 'transparent' }}
               />
+
+              {visBundle.isOverview && (
+                <div className="absolute inset-0 z-20 bg-white overflow-auto">
+                  <ZoneOverviewSvg
+                    zones={visBundle.zones}
+                    conduits={visBundle.conduits}
+                    onFocusZone={() => navigate('/topology')}
+                  />
+                </div>
+              )}
             </div>
           </div>
         </div>
@@ -1088,7 +1115,17 @@ const NetworkTopology: React.FC<NetworkTopologyProps> = ({ embedded = false }) =
                   style={{ background: 'transparent' }}
                 />
 
-                {viewMode === 'zones' && <ZoneLegendOverlay />}
+                {visBundle.isOverview && (
+                  <div className="absolute inset-0 z-20 bg-white overflow-auto">
+                    <ZoneOverviewSvg
+                      zones={visBundle.zones}
+                      conduits={visBundle.conduits}
+                      onFocusZone={(z) => { setFocusZone(z); setSelected(null); }}
+                    />
+                  </div>
+                )}
+
+                {!visBundle.isOverview && viewMode === 'zones' && <ZoneLegendOverlay />}
               </div>
             </div>
 
@@ -1783,85 +1820,128 @@ const aggregateZones = (graph: TopologyGraph): { zones: ZoneAgg[]; conduits: Con
   return { zones, conduits: Array.from(condMap.values()) };
 };
 
-const ZONE_LANE_GAP = 180;
+// Crisp, Claroty-style zone overview rendered as SVG (not vis-network). For the
+// handful of IEC 62443 zones a deterministic card ladder reads far cleaner than
+// a force-directed graph: each zone is a card on its Purdue rung, inter-zone
+// traffic is a single conduit (width = volume, color = risk), and clicking a
+// card drills into that zone's devices.
+const sevWord = (s: Severity): string => (s === 'NONE' ? 'normal' : s.toLowerCase());
 
-const buildZoneTooltip = (z: ZoneAgg): string => {
-  const def = ZONES[z.zone];
-  const protos = Array.from(z.protocols).slice(0, 6).join(', ');
-  const lines: string[] = [
-    `<b style="color:${def.accent}">${escapeHtml(def.label)}</b>`,
-    `${z.deviceCount} asset(s)${z.unknownCount ? ` · ${z.unknownCount} unknown` : ''}`,
-  ];
-  if (rank(z.worstSeverity) >= rank('LOW')) {
-    lines.push(`Worst severity: <b style="color:${SEVERITY_COLOR[z.worstSeverity]}">${z.worstSeverity}</b>`);
+const ZoneOverviewSvg: React.FC<{
+  zones: ZoneAgg[];
+  conduits: Conduit[];
+  onFocusZone: (z: ZoneId) => void;
+}> = ({ zones, conduits, onFocusZone }) => {
+  if (zones.length === 0) {
+    return (
+      <div className="h-full flex items-center justify-center text-gray-400 text-sm">
+        No zones to display for the current filters.
+      </div>
+    );
   }
-  if (z.intraCount > 0) {
-    lines.push(`<span style="color:#6B7280;font-size:10px">internal flows: ${formatCount(z.intraCount)}${protos ? ` · ${escapeHtml(protos)}` : ''}</span>`);
-  }
-  lines.push(`<span style="color:#6B7280;font-size:10px">click to focus this zone's devices</span>`);
-  return `<div style="font-family:Inter,system-ui,sans-serif;font-size:12px;max-width:260px">${lines.join('<br>')}</div>`;
-};
 
-const buildConduitTooltip = (c: Conduit): string => {
-  const protos = Array.from(c.protocols).slice(0, 8).join(', ');
-  const color = c.hasAnomaly ? SEVERITY_COLOR[c.worstSeverity] : '#6B7280';
-  const lines: string[] = [
-    `<b style="color:${color}">${escapeHtml(ZONES[c.zoneA].short)} ↔ ${escapeHtml(ZONES[c.zoneB].short)}</b>`,
-    `Flows: ${formatCount(c.count)}`,
-  ];
-  if (protos) lines.push(`Protocols: ${escapeHtml(protos)}`);
-  if (c.hasAnomaly) lines.push(`<span style="color:${SEVERITY_COLOR[c.worstSeverity]}">Contains ${c.worstSeverity} anomalies</span>`);
-  else lines.push('<span style="color:#6B7280;font-size:10px">baseline traffic only</span>');
-  return `<div style="font-family:Inter,system-ui,sans-serif;font-size:12px;max-width:260px">${lines.join('<br>')}</div>`;
-};
+  const VB_W = 680;
+  const TOP_Y = 70;
+  const LANE_GAP = 95;
+  const CARD_X = 150;
+  const CARD_W = 330;
+  const CARD_RIGHT = CARD_X + CARD_W; // 480
+  const CARD_H = 52;
 
-const buildZoneVisNode = (z: ZoneAgg): any => {
-  const def = ZONES[z.zone];
-  const laneIndex = ZONE_ORDER.indexOf(z.zone);
-  const severe = rank(z.worstSeverity) >= rank('HIGH');
-  const sizeBoost = Math.min(26, Math.round(Math.log2(1 + z.deviceCount) * 7));
-  const sublabel = `${z.deviceCount} asset${z.deviceCount === 1 ? '' : 's'}${z.unknownCount ? ` · ${z.unknownCount} unknown` : ''}`;
-  return {
-    id: `zone:${z.zone}`,
-    label: `${def.short}\n${sublabel}`,
-    shape: 'box',
-    // Fixed Purdue ladder: EXTERNAL on top ... FIELD at the bottom. Physics off.
-    x: 0,
-    y: laneIndex * ZONE_LANE_GAP,
-    fixed: { x: true, y: true },
-    physics: false,
-    margin: 12 + sizeBoost / 3,
-    widthConstraint: { minimum: 150 + sizeBoost * 2 },
-    color: {
-      background: def.background,
-      border: severe ? SEVERITY_COLOR[z.worstSeverity] : def.accent,
-      highlight: { background: '#FFFFFF', border: '#111827' },
-    },
-    borderWidth: severe ? 3 : 1.5,
-    shapeProperties: { borderRadius: 10 },
-    font: { size: 15, color: '#111827', face: 'Inter, system-ui, sans-serif', multi: false, align: 'center' },
-    title: buildZoneTooltip(z),
+  const centerY = (laneIndex: number) => TOP_Y + laneIndex * LANE_GAP;
+  const laneOf = new Map<ZoneId, number>();
+  zones.forEach((z, i) => laneOf.set(z.zone, i));
+
+  const lastCenter = centerY(zones.length - 1);
+  const cardBottom = lastCenter + CARD_H / 2;
+  const legendY = cardBottom + 40;
+  const VB_H = legendY + 22;
+
+  const purdueTag: Record<ZoneId, string> = {
+    EXTERNAL: 'Level 5',
+    DMZ: 'DMZ',
+    ENTERPRISE: 'Level 3–4',
+    CONTROL: 'Level 1–2',
+    FIELD: 'Level 0',
   };
-};
 
-const buildConduitVisEdge = (c: Conduit): any => {
-  const color = c.hasAnomaly ? SEVERITY_COLOR[c.worstSeverity] : '#9CA3AF';
-  const width = Math.max(1.5, Math.min(14, 1 + Math.log2(1 + c.count) * 1.4));
-  const protos = Array.from(c.protocols).slice(0, 3).join(', ');
-  const label = `${formatCount(c.count)}${protos ? ` · ${protos}` : ''}`;
-  return {
-    id: `conduit:${c.key}`,
-    from: `zone:${c.zoneA}`,
-    to: `zone:${c.zoneB}`,
-    width,
-    color: { color, highlight: '#111827', opacity: 0.9 },
-    dashes: c.hasAnomaly ? false : [6, 5],
-    label,
-    font: { size: 11, color: '#374151', background: 'rgba(255,255,255,0.85)', strokeWidth: 0, align: 'middle' },
-    smooth: { enabled: true, type: 'curvedCW', roundness: 0.25 },
-    arrows: { to: { enabled: false } },
-    title: buildConduitTooltip(c),
-  };
+  return (
+    <svg width="100%" height="100%" viewBox={`0 0 ${VB_W} ${VB_H}`} preserveAspectRatio="xMidYMid meet"
+         style={{ fontFamily: 'Inter, system-ui, sans-serif' }}>
+      <style>{`
+        .zone-ov-card { cursor: pointer; }
+        .zone-ov-card:hover .zone-ov-rect { stroke: #111827; stroke-width: 1.5; }
+      `}</style>
+
+      <text x="40" y="38" fontSize="12" fill="#6B7280">
+        Zone overview · click a zone to drill into its devices
+      </text>
+
+      {/* Conduits first so cards sit on top of the line ends */}
+      {conduits.map((c) => {
+        const la = laneOf.get(c.zoneA);
+        const lb = laneOf.get(c.zoneB);
+        if (la === undefined || lb === undefined) return null;
+        const y1 = centerY(la);
+        const y2 = centerY(lb);
+        const ymid = (y1 + y2) / 2;
+        const dist = Math.abs(la - lb);
+        const bulgeX = Math.min(645, CARD_RIGHT + 35 + (dist - 1) * 45);
+        const apexX = (CARD_RIGHT + bulgeX) / 2;
+        const color = c.hasAnomaly ? SEVERITY_COLOR[c.worstSeverity] : '#B4B2A9';
+        const width = Math.max(2, Math.min(9, 1 + Math.log2(1 + c.count) * 0.9));
+        return (
+          <g key={c.key}>
+            <path
+              d={`M${CARD_RIGHT} ${y1} Q${bulgeX} ${ymid} ${CARD_RIGHT} ${y2}`}
+              fill="none"
+              stroke={color}
+              strokeWidth={width}
+              strokeLinecap="round"
+              strokeDasharray={c.hasAnomaly ? undefined : '6 5'}
+            />
+            <rect x={apexX - 24} y={ymid - 9} width={48} height={18} rx={9}
+                  fill="#FFFFFF" stroke={color} strokeWidth={0.75} />
+            <text x={apexX} y={ymid + 4} fontSize="11" textAnchor="middle"
+                  fill={c.hasAnomaly ? color : '#6B7280'}>
+              {formatCount(c.count)}
+            </text>
+          </g>
+        );
+      })}
+
+      {/* Zone cards */}
+      {zones.map((z) => {
+        const cy = centerY(laneOf.get(z.zone)!);
+        const def = ZONES[z.zone];
+        const dot = SEVERITY_COLOR[z.worstSeverity];
+        const risky = rank(z.worstSeverity) >= rank('HIGH');
+        return (
+          <g key={z.zone} className="zone-ov-card" onClick={() => onFocusZone(z.zone)}>
+            <text x="40" y={cy + 4} fontSize="12" fill="#9CA3AF">{purdueTag[z.zone]}</text>
+            <rect className="zone-ov-rect" x={CARD_X} y={cy - CARD_H / 2} width={CARD_W} height={CARD_H}
+                  rx={12} fill="#FFFFFF" stroke={risky ? dot : '#E5E7EB'} strokeWidth={risky ? 1.5 : 0.75} />
+            {/* left accent bar in the zone's own color */}
+            <rect x={CARD_X} y={cy - CARD_H / 2} width={4} height={CARD_H} rx={2} fill={def.accent} />
+            <circle cx={CARD_X + 26} cy={cy} r={6} fill={dot} />
+            <text x={CARD_X + 44} y={cy - 6} fontSize="14" fontWeight={500} fill="#111827">{def.label}</text>
+            <text x={CARD_X + 44} y={cy + 13} fontSize="12" fill="#6B7280">
+              {z.deviceCount} asset{z.deviceCount === 1 ? '' : 's'}{z.unknownCount ? ` · ${z.unknownCount} unknown` : ''}
+            </text>
+            <text x={CARD_RIGHT - 16} y={cy + 4} fontSize="12" textAnchor="end" fill={dot}>
+              {sevWord(z.worstSeverity)}
+            </text>
+          </g>
+        );
+      })}
+
+      {/* Legend */}
+      <line x1="40" y1={legendY} x2="72" y2={legendY} stroke="#B4B2A9" strokeWidth={5} strokeDasharray="6 5" strokeLinecap="round" />
+      <text x="80" y={legendY + 4} fontSize="12" fill="#6B7280">width = traffic volume</text>
+      <line x1="300" y1={legendY} x2="332" y2={legendY} stroke="#E24B4A" strokeWidth={4} strokeLinecap="round" />
+      <text x="340" y={legendY + 4} fontSize="12" fill="#6B7280">solid = carries anomalies</text>
+    </svg>
+  );
 };
 
 const buildVisNode = (n: TopologyNode, mode: ViewMode, dec?: NodeDeception) => {
