@@ -31,7 +31,7 @@ import DpiEventModal, { DpiModalScope } from './DpiEventModal';
 // --- Visual constants -------------------------------------------------------
 
 const SEVERITY_COLOR: Record<Severity, string> = {
-  CRITICAL: '#DC2626', // red-600
+  CRITICAL: '#F43F5E', // rose-500 - brand-harmonised danger (crimson, not pure red) so critical paths read "hot" without clashing with the violet->magenta dark theme
   HIGH: '#EA580C',     // orange-600
   MEDIUM: '#D97706',   // amber-600
   LOW: '#16A34A',      // green-600
@@ -431,7 +431,7 @@ const NetworkTopology: React.FC<NetworkTopologyProps> = ({ embedded = false }) =
     // (ds.update would otherwise inject a stray device node into the overview).
     if (!ds.get(node.id)) return;
     ds.update({ id: node.id, borderWidth: 10, size: 36,
-      color: { border: write ? '#DC2626' : '#F59E0B', background: '#FFFFFF' } });
+      color: { border: write ? '#F43F5E' : '#F59E0B', background: '#FFFFFF' } });
     window.setTimeout(() => {
       try { ds.update(buildVisNode(node, viewMode, coverageByIp.get(ip))); } catch { /* node gone */ }
     }, 1600);
@@ -1375,7 +1375,7 @@ const Legend: React.FC = () => (
       <span className="text-slate-400">Mirrored (decoy twin)</span>
     </div>
     <div className="flex items-center gap-2">
-      <span className="inline-block w-3 h-3 rounded-full bg-[#160D24] border-2" style={{ borderColor: '#DC2626' }} />
+      <span className="inline-block w-3 h-3 rounded-full bg-[#160D24] border-2" style={{ borderColor: '#F43F5E' }} />
       <span className="text-slate-400">Exposed (no decoy)</span>
     </div>
   </div>
@@ -1637,7 +1637,7 @@ const NodeDpiPanel: React.FC<{ ip: string }> = ({ ip }) => {
               const arrow = isOut ? '→' : '←';
               const peer = isOut ? e.destinationIp : e.sourceIp;
               const ts = e.eventTime ? formatRelativeTs(new Date(e.eventTime).getTime()) : '';
-              const dot = e.isException ? '#DC2626' : e.isWrite ? '#D97706' : '#16A34A';
+              const dot = e.isException ? '#F43F5E' : e.isWrite ? '#D97706' : '#16A34A';
               return (
                 <li key={e.id} className="flex items-center gap-2 text-xs">
                   <span
@@ -1987,7 +1987,7 @@ const ZoneOverviewSvg: React.FC<{
       {/* Legend */}
       <line x1="40" y1={legendY} x2="72" y2={legendY} stroke="#3A2B52" strokeWidth={5} strokeDasharray="6 5" strokeLinecap="round" />
       <text x="80" y={legendY + 4} fontSize="12" fill="#94A3B8">width = traffic volume</text>
-      <line x1="300" y1={legendY} x2="332" y2={legendY} stroke="#EF4444" strokeWidth={4} strokeLinecap="round" />
+      <line x1="300" y1={legendY} x2="332" y2={legendY} stroke="#F43F5E" strokeWidth={4} strokeLinecap="round" />
       <text x="340" y={legendY + 4} fontSize="12" fill="#94A3B8">solid = carries anomalies</text>
     </svg>
   );
@@ -2001,7 +2001,7 @@ const buildVisNode = (n: TopologyNode, mode: ViewMode, dec?: NodeDeception) => {
   let ringColor = SEVERITY_COLOR[tone];
   let decWidth: number | null = null;
   if (dec && dec.applicable) {
-    ringColor = dec.mirrored ? '#16A34A' : '#DC2626';
+    ringColor = dec.mirrored ? '#16A34A' : '#F43F5E';
     decWidth = dec.mirrored ? 3 : 4;
   }
 
