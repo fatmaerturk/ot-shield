@@ -218,6 +218,44 @@ interface AuditEntry {
   performedBy: string;
 }
 
+/**
+ * Loading placeholder that mirrors the Alerts layout (7 KPI tiles, a 2x2 chart
+ * grid and a short table) so the page's structure paints immediately instead of
+ * a bare "Loading…" line, then fills in when the fetch resolves. Placeholder
+ * blocks use `bg-slate-200`, which the dark-theme override renders as a subtle
+ * raised dark, so the shimmer reads correctly on the dark surface.
+ */
+const AlertsSkeleton: React.FC = () => (
+  <div className="bg-white shadow-sm ring-1 ring-slate-200/70 rounded-2xl p-6 animate-pulse" aria-hidden="true">
+    {/* KPI tiles */}
+    <div className="grid grid-cols-2 md:grid-cols-4 lg:grid-cols-7 gap-4 mb-6">
+      {Array.from({ length: 7 }).map((_, i) => (
+        <div key={i} className="bg-white rounded-2xl p-4 ring-1 ring-slate-200/70 shadow-sm">
+          <div className="h-8 w-12 bg-slate-200 rounded-md mb-2" />
+          <div className="h-3 w-16 bg-slate-200 rounded" />
+        </div>
+      ))}
+    </div>
+    {/* Chart cards (2x2) */}
+    <div className="grid grid-cols-1 lg:grid-cols-2 gap-4 mb-6">
+      {Array.from({ length: 4 }).map((_, i) => (
+        <div key={i} className="bg-white rounded-2xl p-5 ring-1 ring-slate-200/70 shadow-sm">
+          <div className="h-4 w-44 bg-slate-200 rounded mb-2" />
+          <div className="h-3 w-56 bg-slate-200 rounded mb-5" />
+          <div className="h-48 bg-slate-200 rounded-lg" />
+        </div>
+      ))}
+    </div>
+    {/* Table rows */}
+    <div className="bg-white rounded-2xl ring-1 ring-slate-200/70 shadow-sm p-4 space-y-2">
+      <div className="h-6 w-full bg-slate-200 rounded mb-2" />
+      {Array.from({ length: 6 }).map((_, i) => (
+        <div key={i} className="h-10 w-full bg-slate-200 rounded" />
+      ))}
+    </div>
+  </div>
+);
+
 const Alerts: React.FC = () => {
   const [alerts, setAlerts] = useState<Alert[]>([]);
   // Real server-side totals across ALL alerts (severity/status/type breakdowns),
@@ -2001,23 +2039,34 @@ const Alerts: React.FC = () => {
   const [activeTab, setActiveTab] = useState<'analytics' | 'correlation' | 'enrichment' | 'hunting' | 'incident' | 'responseTime'>('analytics');
 
 
-  if (loading) return <div className="p-4 text-slate-500">Loading alerts...</div>;
+  const hero = (
+    <PageHero
+      eyebrow="ALERT MANAGEMENT"
+      icon={<Icon.Alert className="w-3.5 h-3.5" />}
+      title={
+        <span>
+          Security Alerts
+          <span className="block text-violet-100/90 font-medium text-lg md:text-xl mt-2">
+            High-confidence signals from the deception layer, ranked by severity - triage and resolve.
+          </span>
+        </span>
+      }
+    />
+  );
+
+  // Skeleton first: paint the page's structure (KPI tiles, charts, table)
+  // immediately so the layout doesn't pop in once the fetch resolves.
+  if (loading) return (
+    <PageShell>
+      {hero}
+      <AlertsSkeleton />
+    </PageShell>
+  );
   if (error) return <div className="p-4 text-rose-600">{error}</div>;
 
   return (
     <PageShell>
-      <PageHero
-        eyebrow="ALERT MANAGEMENT"
-        icon={<Icon.Alert className="w-3.5 h-3.5" />}
-        title={
-          <span>
-            Security Alerts
-            <span className="block text-violet-100/90 font-medium text-lg md:text-xl mt-2">
-              High-confidence signals from the deception layer, ranked by severity - triage and resolve.
-            </span>
-          </span>
-        }
-      />
+      {hero}
 
       <div className="bg-white shadow-sm ring-1 ring-slate-200/70 rounded-2xl p-6">
         {/* Alert Statistics Dashboard.
