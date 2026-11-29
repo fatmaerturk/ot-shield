@@ -104,6 +104,22 @@ public class DpiService {
         return rows.stream().map(DpiService::toConnectionDTO).toList();
     }
 
+    /**
+     * Distinct protocols in the whole DPI stream with event counts, busiest
+     * first. Lets the UI offer every ingested protocol as a filter chip even
+     * when the latest page of rows is dominated by one protocol.
+     */
+    public List<java.util.Map<String, Object>> protocolCounts() {
+        return repository.protocolCounts().stream()
+                .map(r -> {
+                    java.util.Map<String, Object> m = new java.util.LinkedHashMap<>();
+                    m.put("protocol", asString(r, 0));
+                    m.put("count", asLong(r, 1));
+                    return m;
+                })
+                .toList();
+    }
+
     private static ObservedConnectionDTO toConnectionDTO(Object[] row) {
         return ObservedConnectionDTO.builder()
                 .sourceIp(asString(row, 0))

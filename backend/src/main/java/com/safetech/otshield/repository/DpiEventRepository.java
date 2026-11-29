@@ -199,6 +199,20 @@ public interface DpiEventRepository extends JpaRepository<DpiEvent, String> {
             """)
     List<Object[]> registerProfile(@Param("ip") String ip, org.springframework.data.domain.Pageable pageable);
 
+    /**
+     * Distinct protocols present in the whole DPI stream, with event counts,
+     * busiest first. Feeds the "Decoded packets" protocol chips so every
+     * ingested protocol is selectable - not only those in the last page of
+     * rows. Rows: [protocol, count].
+     */
+    @Query("""
+            SELECT e.protocol, COUNT(e) FROM DpiEvent e
+            WHERE e.protocol IS NOT NULL
+            GROUP BY e.protocol
+            ORDER BY COUNT(e) DESC
+            """)
+    List<Object[]> protocolCounts();
+
     // --- Session cleanup ---------------------------------------------------
 
     long countByPcapSessionId(String pcapSessionId);

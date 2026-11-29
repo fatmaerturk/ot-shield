@@ -115,6 +115,16 @@ public class DpiController {
                 : dpiService.observedConnections(fromLdt, toLdt, limit));
     }
 
+    /**
+     * Distinct protocols present across the whole DPI stream (busiest first),
+     * so the "Decoded packets" panel can offer every ingested protocol as a
+     * filter chip - not only the ones in the latest page of rows.
+     */
+    @GetMapping("/protocols")
+    public ResponseEntity<List<Map<String, Object>>> protocols() {
+        return ResponseEntity.ok(dpiService.protocolCounts());
+    }
+
     @GetMapping("/health")
     public ResponseEntity<Map<String, String>> health() {
         return ResponseEntity.ok(Map.of(

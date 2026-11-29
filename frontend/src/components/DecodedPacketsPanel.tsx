@@ -147,6 +147,10 @@ const DecodedPacketsPanel: React.FC = () => {
   const [fieldsLoading, setFieldsLoading] = useState(false);
   const [edgeStats, setEdgeStats] = useState<FunctionCodeStat[]>([]);
   const [copied, setCopied] = useState(false);
+  // Every protocol present in the whole DPI stream (busiest first), so a
+  // protocol only seen in older rows (e.g. an earlier IEC104 capture) is still
+  // an available chip even when the latest 120 rows are all one protocol.
+  const [allProtocols, setAllProtocols] = useState<string[]>([]);
   const timer = useRef<number | null>(null);
 
   const refresh = useCallback(async () => {
@@ -168,6 +172,18 @@ const DecodedPacketsPanel: React.FC = () => {
     return () => { if (timer.current) window.clearInterval(timer.current); };
   }, [refresh]);
 
+  // DB-wide protocol list for the chips. Refreshed slowly (every 15s) so a
+  // newly ingested protocol becomes selectable without hammering the backend.
+  useEffect(() => {
+    let cancelled = false;
+    const load = () => dpiService.protocols()
+      .then((rows) => { if (!cancelled) setAllProtocols(rows.map((r) => (r.protocol || '').toUpperCase()).filter(Boolean)); })
+      .catch(() => { /* chips fall back to the loaded rows */ });
+    void load();
+    const id = window.setInterval(load, 15000);
+    return () => { cancelled = true; window.clearInterval(id); };
+  }, []);
+
   // Selected packet -> full decoded fields + edge histogram.
   useEffect(() => {
     if (!selected) { setFields(null); setEdgeStats([]); return; }
@@ -187,10 +203,14 @@ const DecodedPacketsPanel: React.FC = () => {
   }, [selected]);
 
   const protocols = useMemo(() => {
-    const set = new Set<string>();
+    // Union of the DB-wide protocol list and whatever is in the loaded rows,
+    // so every ingested protocol is selectable and the currently selected one
+    // never disappears from the chip row.
+    const set = new Set<string>(allProtocols);
     events.forEach((e) => e.protocol && set.add(e.protocol.toUpperCase()));
+    if (protocol !== 'ALL') set.add(protocol.toUpperCase());
     return ['ALL', ...Array.from(set).sort()];
-  }, [events]);
+  }, [events, allProtocols, protocol]);
 
   // Client-side kind + IP filtering over the loaded window (instant, no refetch).
   const shown = useMemo(() => {

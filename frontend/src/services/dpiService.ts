@@ -166,6 +166,16 @@ export const dpiService = {
     });
     return res.data;
   },
+
+  /**
+   * Distinct protocols across the whole DPI stream (busiest first) with event
+   * counts. Drives the "Decoded packets" protocol chips so every ingested
+   * protocol is selectable even when the latest page of rows is one protocol.
+   */
+  async protocols(): Promise<{ protocol: string; count: number }[]> {
+    const res = await api.get<{ protocol: string; count: number }[]>('/api/dpi/protocols');
+    return Array.isArray(res.data) ? res.data : [];
+  },
 };
 
 export default dpiService;
