@@ -3631,21 +3631,25 @@ const Alerts: React.FC = () => {
 
               {/* Overview cards - all derived from real alert timestamps */}
               <div className="grid grid-cols-1 md:grid-cols-4 gap-4 mb-6">
-                <div className="bg-gradient-to-r from-green-500 to-green-600 p-4 rounded-lg text-white">
-                  <div className="text-2xl font-bold">{mtta.count ? formatShortDuration(mtta.ms) : '-'}</div>
-                  <div className="text-sm opacity-90">Mean Time to Acknowledge{mtta.count ? ` (${mtta.count})` : ''}</div>
+                <div className="relative overflow-hidden bg-white rounded-2xl p-4 ring-1 ring-slate-200/70 shadow-sm">
+                  <div className="absolute inset-x-0 top-0 h-1 bg-gradient-to-r from-emerald-500 to-teal-500" />
+                  <div className="text-3xl font-bold text-emerald-700 leading-none">{mtta.count ? formatShortDuration(mtta.ms) : '-'}</div>
+                  <div className="text-xs text-slate-500 font-medium mt-1.5">Mean Time to Acknowledge{mtta.count ? ` (${mtta.count})` : ''}</div>
                 </div>
-                <div className="bg-gradient-to-r from-purple-500 to-purple-600 p-4 rounded-lg text-white">
-                  <div className="text-2xl font-bold">{mttr.count ? formatShortDuration(mttr.ms) : '-'}</div>
-                  <div className="text-sm opacity-90">Mean Time to Resolve{mttr.count ? ` (${mttr.count})` : ''}</div>
+                <div className="relative overflow-hidden bg-white rounded-2xl p-4 ring-1 ring-slate-200/70 shadow-sm">
+                  <div className="absolute inset-x-0 top-0 h-1 bg-gradient-to-r from-violet-500 to-purple-500" />
+                  <div className="text-3xl font-bold text-violet-700 leading-none">{mttr.count ? formatShortDuration(mttr.ms) : '-'}</div>
+                  <div className="text-xs text-slate-500 font-medium mt-1.5">Mean Time to Resolve{mttr.count ? ` (${mttr.count})` : ''}</div>
                 </div>
-                <div className="bg-gradient-to-r from-blue-500 to-blue-600 p-4 rounded-lg text-white">
-                  <div className="text-2xl font-bold">{responseMetrics.compliancePct != null ? `${responseMetrics.compliancePct}%` : '-'}</div>
-                  <div className="text-sm opacity-90">SLA Compliance{responseMetrics.slaTotal ? ` (${responseMetrics.slaTotal})` : ''}</div>
+                <div className="relative overflow-hidden bg-white rounded-2xl p-4 ring-1 ring-slate-200/70 shadow-sm">
+                  <div className="absolute inset-x-0 top-0 h-1 bg-gradient-to-r from-sky-500 to-cyan-500" />
+                  <div className="text-3xl font-bold text-sky-700 leading-none">{responseMetrics.compliancePct != null ? `${responseMetrics.compliancePct}%` : '-'}</div>
+                  <div className="text-xs text-slate-500 font-medium mt-1.5">SLA Compliance{responseMetrics.slaTotal ? ` (${responseMetrics.slaTotal})` : ''}</div>
                 </div>
-                <div className="bg-gradient-to-r from-rose-500 to-rose-600 p-4 rounded-lg text-white">
-                  <div className="text-2xl font-bold">{responseMetrics.breached}</div>
-                  <div className="text-sm opacity-90">SLA Breached</div>
+                <div className="relative overflow-hidden bg-white rounded-2xl p-4 ring-1 ring-slate-200/70 shadow-sm">
+                  <div className="absolute inset-x-0 top-0 h-1 bg-gradient-to-r from-rose-500 to-red-500" />
+                  <div className="text-3xl font-bold text-rose-700 leading-none">{responseMetrics.breached}</div>
+                  <div className="text-xs text-slate-500 font-medium mt-1.5">SLA Breached</div>
                 </div>
               </div>
 
