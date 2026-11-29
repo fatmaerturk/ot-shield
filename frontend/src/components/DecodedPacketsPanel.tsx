@@ -37,6 +37,7 @@ const protoColor: Record<string, string> = {
   S7COMM: 'bg-sky-50 text-sky-700 ring-sky-200',
   IEC104: 'bg-amber-50 text-amber-700 ring-amber-200',
   DNP3: 'bg-emerald-50 text-emerald-700 ring-emerald-200',
+  ENIP: 'bg-indigo-50 text-indigo-700 ring-indigo-200',
 };
 const protoChip = (p?: string) => protoColor[(p || '').toUpperCase()] || 'bg-slate-100 text-slate-600 ring-slate-200';
 

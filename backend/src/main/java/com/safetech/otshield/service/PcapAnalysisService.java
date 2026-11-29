@@ -8,6 +8,8 @@ import com.safetech.otshield.repository.DpiEventRepository;
 import com.safetech.otshield.service.dpi.ModbusDissector;
 import com.safetech.otshield.service.dpi.S7CommDissector;
 import com.safetech.otshield.service.dpi.IEC104Dissector;
+import com.safetech.otshield.service.dpi.Dnp3Dissector;
+import com.safetech.otshield.service.dpi.EtherNetIpDissector;
 import com.safetech.otshield.service.dpi.rules.DpiAnomalyRuleEngine;
 import com.safetech.otshield.websocket.LivePacketHandler;
 import com.fasterxml.jackson.databind.ObjectMapper;
@@ -1121,10 +1123,21 @@ public class PcapAnalysisService {
                     }
                 }
                 
-                // EtherNet/IP (CIP) on port 44818
+                // EtherNet/IP (CIP) on port 44818 - full DPI dissection of the
+                // encapsulation command and the embedded CIP service (Get/Set
+                // Attribute, Read/Write Tag, Forward Open, resets), plus the
+                // legacy ListIdentity model extraction for asset discovery.
                 if ((srcPort == 44818 || dstPort == 44818) && tcpPacket.getPayload() != null) {
                     byte[] raw = tcpPacket.getPayload().getRawData();
                     if (raw != null) {
+                        String summary = EtherNetIpDissector.dissect(raw, srcPort, dstPort, packetInfo);
+                        if (summary != null) {
+                            packetInfo.setProtocol("ENIP");
+                            packetInfo.setPayloadInfo(summary);
+                            String enipModel = "EtherNet/IP Device";
+                            if (srcPort == 44818) srcModel = enipModel;
+                            if (dstPort == 44818) dstModel = enipModel;
+                        }
                         CipIdentity id = parseCipIdentity(raw);
                         if (id != null) {
                             if (srcPort == 44818) {
@@ -1134,6 +1147,20 @@ public class PcapAnalysisService {
                                 dstModel = id.getModelString();
                             }
                         }
+                    }
+                }
+                // DNP3 (IEEE 1815) on port 20000 - full DPI dissection of the
+                // application function code (READ / WRITE / OPERATE / restarts)
+                // and outstation Internal Indications (error flags).
+                else if ((srcPort == 20000 || dstPort == 20000) && tcpPacket.getPayload() != null) {
+                    byte[] raw = tcpPacket.getPayload().getRawData();
+                    String summary = Dnp3Dissector.dissect(raw, srcPort, dstPort, packetInfo);
+                    if (summary != null) {
+                        packetInfo.setProtocol("DNP3");
+                        packetInfo.setPayloadInfo(summary);
+                        String dnpModel = "DNP3 device";   // match PROTOCOL_MODEL_MAP casing
+                        if (srcPort == 20000) srcModel = dnpModel;
+                        if (dstPort == 20000) dstModel = dnpModel;
                     }
                 }
                 // Modbus TCP on port 502 - full DPI dissection (function code,
