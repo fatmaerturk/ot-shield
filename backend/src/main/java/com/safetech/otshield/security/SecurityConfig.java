@@ -61,6 +61,7 @@ public class SecurityConfig {
             //   /pcap, /ws             streaming / websocket surfaces
             .requestMatchers(
                 "/error",
+                "/api/health",          // unauthenticated liveness/readiness probe
                 "/api/auth/**",
                 "/api/upload/**",
                 "/api/honeypot/**",

@@ -1,0 +1,4 @@
+# Shell scripts must stay LF so they run inside Linux containers (the
+# pg_backup service bash-executes deploy/backup/pg_backup.sh). CRLF here would
+# break the shebang / commands in-container.
+*.sh text eol=lf

@@ -438,11 +438,11 @@ public class SiemForwarderService {
     // Delivery
     // ------------------------------------------------------------------
 
-    private void deliver(SiemEvent ev) {
-        if (host.isBlank()) return;
+    private boolean deliver(SiemEvent ev) {
+        if (host.isBlank()) return false;
         if (severityRank(ev.severity) < severityRank(minSeverity)) {
             dropped.incrementAndGet();
-            return;
+            return false;
         }
         String wire = render(ev);
         try {
@@ -451,11 +451,45 @@ public class SiemForwarderService {
             lastSentAt = Instant.now();
             lastMessage = wire;
             lastError = null;
+            return true;
         } catch (Exception ex) {
             failed.incrementAndGet();
             lastError = ex.getClass().getSimpleName() + ": " + ex.getMessage();
             log.warn("SIEM send failed to {}:{} - {}", host, port, lastError);
+            return false;
         }
+    }
+
+    /**
+     * Forward an operator-initiated response action (block / unblock / quarantine
+     * / escalate) to the configured SIEM/SOAR. OTShield is a detection and
+     * deception platform - it does <b>not</b> itself reconfigure perimeter
+     * firewalls, switches or VLANs. This method is the real, auditable hand-off
+     * to the system that performs enforcement: the action is emitted as a CEF /
+     * syslog event the customer's SIEM or SOAR playbook can act on.
+     *
+     * @return {@code true} when the event was actually dispatched (forwarding
+     *         enabled, a host configured, and at/above the min severity);
+     *         {@code false} otherwise, so the caller can word its result
+     *         truthfully instead of claiming an enforcement that did not happen.
+     */
+    public boolean forwardResponseAction(String actionType, String severity,
+                                         String sourceIp, String destination,
+                                         String actor, String reason, String summary) {
+        if (!enabled || host.isBlank()) return false;
+        SiemEvent ev = new SiemEvent();
+        ev.category = "response-action";
+        ev.signatureId = "OT-RESPONSE-" + (actionType == null ? "ACTION" : actionType);
+        ev.name = summary != null ? summary : ("OTShield response action: " + actionType);
+        ev.severity = severity != null ? severity : "HIGH";
+        ev.sourceIp = sourceIp;
+        ev.destinationName = destination;
+        ev.protocol = "RESPONSE";
+        ev.message = (reason != null && !reason.isBlank()) ? reason : summary;
+        ev.ts = Instant.now();
+        if (actor != null) ev.ext.put("otActor", actor);
+        if (actionType != null) ev.ext.put("otActionType", actionType);
+        return deliver(ev);
     }
 
     private void send(String message) throws Exception {

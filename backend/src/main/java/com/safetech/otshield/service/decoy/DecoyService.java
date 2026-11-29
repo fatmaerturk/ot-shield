@@ -48,10 +48,14 @@ public class DecoyService {
 
     private final HoneypotLogRepository honeypotRepo;
     private final DeployedDecoyRepository deployedDecoyRepo;
+    private final com.safetech.otshield.service.integration.SiemForwarderService siemForwarder;
 
-    public DecoyService(HoneypotLogRepository honeypotRepo, DeployedDecoyRepository deployedDecoyRepo) {
+    public DecoyService(HoneypotLogRepository honeypotRepo,
+                        DeployedDecoyRepository deployedDecoyRepo,
+                        com.safetech.otshield.service.integration.SiemForwarderService siemForwarder) {
         this.honeypotRepo = honeypotRepo;
         this.deployedDecoyRepo = deployedDecoyRepo;
+        this.siemForwarder = siemForwarder;
     }
 
     // -------- Seed --------
@@ -780,17 +784,27 @@ public class DecoyService {
                 if (a == null) { out.setStatus(DecoyActionStatus.FAILED); out.setMessage("Attacker not found"); break; }
                 a.setBlocked(true);
                 result.put("blockedIp", a.getIp());
-                result.put("blockingRuleId", "RULE-" + UUID.randomUUID().toString().substring(0, 8));
+                // OTShield does not reconfigure the perimeter firewall itself;
+                // it marks the attacker blocked in its view and hands the block
+                // off to the SIEM/SOAR that performs enforcement.
+                boolean dispatched = siemForwarder.forwardResponseAction(
+                        "BLOCK_IP", "HIGH", a.getIp(), null, out.getAppliedBy(), req.getReason(),
+                        "Block requested for attacker " + a.getIp());
+                result.put("siemDispatched", dispatched);
                 out.setStatus(DecoyActionStatus.APPLIED);
-                out.setMessage("Blocked " + a.getIp() + " at perimeter firewall");
+                out.setMessage("Marked " + a.getIp() + " as blocked" + siemSuffix(dispatched, "block"));
                 break;
             }
             case UNBLOCK_IP: {
                 AttackerProfileDTO a = attackers.get(req.getTargetIp());
                 if (a == null) { out.setStatus(DecoyActionStatus.FAILED); out.setMessage("Attacker not found"); break; }
                 a.setBlocked(false);
+                boolean dispatched = siemForwarder.forwardResponseAction(
+                        "UNBLOCK_IP", "MEDIUM", a.getIp(), null, out.getAppliedBy(), req.getReason(),
+                        "Unblock requested for " + a.getIp());
+                result.put("siemDispatched", dispatched);
                 out.setStatus(DecoyActionStatus.APPLIED);
-                out.setMessage("Unblocked " + a.getIp());
+                out.setMessage("Cleared block flag for " + a.getIp() + siemSuffix(dispatched, "unblock"));
                 break;
             }
             case QUARANTINE_SESSION: {
@@ -800,33 +814,48 @@ public class DecoyService {
                 e.setEndedAt(Instant.now());
                 AttackerProfileDTO ap = attackers.get(e.getAttackerIp());
                 if (ap != null) ap.setQuarantined(true);
+                boolean dispatched = siemForwarder.forwardResponseAction(
+                        "QUARANTINE_SESSION", "HIGH", e.getAttackerIp(), e.getDecoyName(),
+                        out.getAppliedBy(), req.getReason(),
+                        "Quarantine requested for attacker " + e.getAttackerIp());
+                result.put("siemDispatched", dispatched);
                 out.setStatus(DecoyActionStatus.APPLIED);
-                out.setMessage("Engagement quarantined; attacker " + e.getAttackerIp() + " isolated to deception VLAN");
+                out.setMessage("Engagement closed and attacker " + e.getAttackerIp()
+                        + " flagged for quarantine" + siemSuffix(dispatched, "quarantine"));
                 break;
             }
             case ADD_HONEYTOKEN: {
                 String token = (String) (req.getParams() != null ? req.getParams().get("tokenName") : null);
+                String tokenName = token != null ? token : "credential.bait." + System.currentTimeMillis();
                 result.put("tokenId", "HT-" + UUID.randomUUID().toString().substring(0, 6));
-                result.put("tokenName", token != null ? token : "credential.bait." + System.currentTimeMillis());
+                result.put("tokenName", tokenName);
                 out.setStatus(DecoyActionStatus.APPLIED);
-                out.setMessage("Honeytoken planted on decoy " + req.getDecoyInstanceId());
+                out.setMessage("Honeytoken '" + tokenName + "' recorded for decoy " + req.getDecoyInstanceId());
                 break;
             }
             case ADD_BREADCRUMB: {
                 String path = (String) (req.getParams() != null ? req.getParams().get("path") : "C:\\Engineering\\TIA\\Project1.ap16");
                 result.put("breadcrumb", path);
                 out.setStatus(DecoyActionStatus.APPLIED);
-                out.setMessage("Breadcrumb staged on " + req.getDecoyInstanceId());
+                out.setMessage("Breadcrumb '" + path + "' recorded for decoy " + req.getDecoyInstanceId());
                 break;
             }
             case ESCALATE_ALERT: {
                 EngagementDTO e = engagements.get(req.getEngagementId());
                 if (e == null) { out.setStatus(DecoyActionStatus.FAILED); out.setMessage("Engagement not found"); break; }
-                result.put("alertId", "ALERT-" + UUID.randomUUID().toString().substring(0, 8));
                 result.put("severity", "CRITICAL");
                 e.setSeverity(Severity.CRITICAL);
+                boolean dispatched = siemForwarder.forwardResponseAction(
+                        "ESCALATE_ALERT", "CRITICAL", e.getAttackerIp(), e.getDecoyName(),
+                        out.getAppliedBy(), req.getReason(),
+                        "Engagement escalated to CRITICAL: attacker " + e.getAttackerIp()
+                                + " on decoy " + e.getDecoyName());
+                result.put("siemDispatched", dispatched);
                 out.setStatus(DecoyActionStatus.APPLIED);
-                out.setMessage("Escalated to SOC tier-2 with full engagement context");
+                out.setMessage("Engagement raised to CRITICAL"
+                        + (dispatched
+                            ? "; escalation dispatched to SIEM/SOC for tier-2 handling"
+                            : "; enable SIEM forwarding to auto-dispatch escalations to your SOC"));
                 break;
             }
             case TAG_ATTACKER: {
@@ -864,6 +893,17 @@ public class DecoyService {
         out.setResult(result);
         actionLog.add(out);
         return out;
+    }
+
+    /**
+     * Truthful tail for an enforcement action's result message: says whether the
+     * action was actually handed off to the SIEM/SOAR for enforcement, or - when
+     * forwarding is off - that OTShield only recorded the decision.
+     */
+    private static String siemSuffix(boolean dispatched, String noun) {
+        return dispatched
+                ? "; " + noun + " dispatched to SIEM/SOAR for enforcement"
+                : "; enable SIEM forwarding to auto-dispatch this " + noun + " to your enforcement tooling";
     }
 
     public List<DecoyActionResultDTO> recentActions(int limit) {

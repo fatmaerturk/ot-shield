@@ -16,7 +16,7 @@ WORKDIR /app
 # runtime lib, refresh the linker cache, and add the unversioned "libpcap.so"
 # soname JNA looks up as "pcap" (the package only ships the versioned file).
 RUN apt-get update \
- && apt-get install -y --no-install-recommends libpcap0.8 \
+ && apt-get install -y --no-install-recommends libpcap0.8 curl \
  && ldconfig \
  && ln -sf "$(ls /usr/lib/*/libpcap.so.* | head -n1)" /usr/lib/libpcap.so \
  && rm -rf /var/lib/apt/lists/*

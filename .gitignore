@@ -23,3 +23,6 @@
 # Python bytecode cache
 __pycache__/
 *.pyc
+
+# Local Postgres dumps from the pg_backup service
+backups/
