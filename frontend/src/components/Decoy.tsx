@@ -553,7 +553,7 @@ const Decoy: React.FC = () => {
             onClick={() => setTopTab(t.key as 'engagements' | 'fakeHmis')}
             className={`inline-flex items-center gap-2 px-4 py-2.5 text-sm font-semibold rounded-t-xl transition-all ${
               topTab === t.key
-                ? 'bg-gradient-to-r from-violet-600 to-fuchsia-600 text-white shadow-lg -mb-px'
+                ? 'bg-violet-500/15 text-violet-100 border-b-2 border-violet-400 shadow-[inset_0_-2px_12px_-6px_rgba(168,85,247,0.6)] -mb-px'
                 : 'text-slate-500 hover:text-slate-800 hover:bg-slate-100'
             }`}
           >
@@ -769,7 +769,7 @@ const FeedFilters: React.FC<{
             onClick={() => setProtocolFilter(p)}
             className={`px-2.5 py-1 rounded-full text-[11px] font-semibold ring-1 transition ${
               protocolFilter === p
-                ? 'bg-gradient-to-r from-violet-600 to-fuchsia-600 text-white ring-transparent'
+                ? 'bg-violet-500/20 text-violet-100 ring-violet-400/60'
                 : 'bg-white text-slate-600 ring-slate-200 hover:bg-slate-50'
             }`}
           >

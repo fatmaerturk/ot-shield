@@ -699,7 +699,7 @@ const Honeypot: React.FC = () => {
             title={t.hint}
             className={`px-4 py-2 rounded-xl text-sm font-semibold transition ${
               mainTab === t.key
-                ? 'bg-gradient-to-br from-violet-600 to-fuchsia-600 text-white shadow-md shadow-violet-500/30'
+                ? 'bg-violet-500/15 text-violet-100 ring-1 ring-violet-400/50'
                 : 'text-slate-600 hover:bg-slate-50'
             }`}
           >

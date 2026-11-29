@@ -497,7 +497,7 @@ const Settings: React.FC = () => {
                     onClick={() => setTab(t.id)}
                     className={`w-full flex items-center gap-2.5 px-3 py-2 rounded-lg text-sm font-semibold transition ${
                       tab === t.id
-                        ? 'bg-gradient-to-br from-violet-600 to-fuchsia-600 text-white shadow shadow-violet-500/30'
+                        ? 'bg-violet-500/15 text-violet-100 ring-1 ring-violet-400/50'
                         : 'text-slate-600 hover:bg-slate-50 hover:text-slate-900'
                     }`}
                   >
