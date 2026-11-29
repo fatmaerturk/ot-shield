@@ -1473,7 +1473,7 @@ const NetworkTopology: React.FC<NetworkTopologyProps> = ({ embedded = false, rel
                   <button
                     onClick={() => cloneDevice(ip, dec.assetId)}
                     disabled={cloningIp === ip}
-                    className="text-[11px] font-bold px-2.5 py-1 rounded-lg bg-gradient-to-r from-violet-600 to-fuchsia-600 text-white hover:shadow disabled:opacity-50 whitespace-nowrap"
+                    className="text-[11px] font-bold px-2.5 py-1 rounded-lg bg-gradient-to-r from-violet-600 to-violet-700 text-white hover:shadow disabled:opacity-50 whitespace-nowrap"
                   >
                     {cloningIp === ip ? 'Starting…' : 'Clone this device'}
                   </button>

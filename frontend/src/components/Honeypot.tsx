@@ -710,7 +710,7 @@ const Honeypot: React.FC = () => {
 
       {!hasData && backendReachable && (
         <div className="bg-white rounded-2xl ring-1 ring-slate-200/70 shadow-sm p-10 text-center">
-          <div className="w-14 h-14 mx-auto mb-4 rounded-2xl bg-gradient-to-br from-violet-600 to-fuchsia-600 text-white flex items-center justify-center shadow-lg shadow-violet-500/30">
+          <div className="w-14 h-14 mx-auto mb-4 rounded-2xl bg-gradient-to-br from-violet-600 to-violet-700 text-white flex items-center justify-center shadow-lg shadow-violet-500/30">
             <Icon.Zap className="w-7 h-7" />
           </div>
           <h3 className="text-lg font-semibold text-slate-900">Waiting for attack telemetry</h3>
@@ -718,7 +718,7 @@ const Honeypot: React.FC = () => {
             All metrics populate from live honeypot data. Start the honeypot agent (or any honeypot that writes to <code>/api/honeypot/logs</code>) and attacker probes will appear here automatically.
           </p>
           <div className="mt-4">
-            <Link to="/integrations/ics-decoy" className="inline-flex items-center gap-1.5 px-4 py-2 rounded-xl bg-gradient-to-br from-violet-600 to-fuchsia-600 text-white font-semibold text-sm hover:shadow-lg hover:shadow-violet-500/30 transition">
+            <Link to="/integrations/ics-decoy" className="inline-flex items-center gap-1.5 px-4 py-2 rounded-xl bg-gradient-to-br from-violet-600 to-violet-700 text-white font-semibold text-sm hover:shadow-lg hover:shadow-violet-500/30 transition">
               Go to ICS Decoy →
             </Link>
           </div>
@@ -733,7 +733,7 @@ const Honeypot: React.FC = () => {
           <div className="bg-white rounded-2xl ring-1 ring-slate-200/70 shadow-sm overflow-hidden">
             <div className="px-6 py-4 border-b border-slate-200/70 flex items-center justify-between">
               <div className="flex items-center gap-3">
-                <div className="w-9 h-9 rounded-xl bg-gradient-to-br from-violet-600 to-fuchsia-600 text-white flex items-center justify-center shadow-md shadow-violet-500/20">
+                <div className="w-9 h-9 rounded-xl bg-gradient-to-br from-violet-600 to-violet-700 text-white flex items-center justify-center shadow-md shadow-violet-500/20">
                   <Icon.Map className="w-5 h-5" />
                 </div>
                 <div>

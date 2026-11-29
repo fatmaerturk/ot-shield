@@ -485,7 +485,7 @@ const TTPIntelTab: React.FC = () => {
                       className={`h-full rounded-md ${
                         empty
                           ? 'bg-slate-200'
-                          : 'bg-gradient-to-r from-violet-600 to-fuchsia-600'
+                          : 'bg-gradient-to-r from-violet-600 to-violet-700'
                       }`}
                     />
                   </div>

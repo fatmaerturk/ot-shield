@@ -357,7 +357,7 @@ const FingerprintMiniCard: React.FC<{ detail: AttackerIntelDetail }> = ({ detail
   const fp = detail.fingerprint;
   const protoEntries = Object.entries(fp.protocolMix || {}).sort((a, b) => b[1] - a[1]).slice(0, 4);
   return (
-    <div className="rounded-lg bg-gradient-to-br from-violet-600 to-fuchsia-600 text-white p-3 shadow">
+    <div className="rounded-lg bg-gradient-to-br from-violet-600 to-violet-700 text-white p-3 shadow">
       <div className="flex items-center justify-between">
         <div>
           <div className="text-[10px] uppercase tracking-wider text-white/80 font-semibold">Fingerprint</div>

@@ -2273,7 +2273,7 @@ const Dashboard: React.FC = () => {
           >
             <input {...getInputProps()} />
             <div className="flex flex-col items-center gap-2">
-              <div className="w-10 h-10 rounded-xl bg-gradient-to-br from-violet-600 to-fuchsia-600 text-white flex items-center justify-center">
+              <div className="w-10 h-10 rounded-xl bg-gradient-to-br from-violet-600 to-violet-700 text-white flex items-center justify-center">
                 <svg className="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
                   <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M7 16a4 4 0 01-.88-7.903A5 5 0 0115.9 6L16 6a5 5 0 011 9.9M15 13l-3-3m0 0l-3 3m3-3v12" />
                 </svg>
@@ -2312,7 +2312,7 @@ const Dashboard: React.FC = () => {
       {/* --- 1b) Live ingestion (SPAN sensors) CTA - additive; does not alter the upload/live-capture panels above --- */}
       <div className="rounded-2xl p-5 ring-1 ring-violet-200/70 bg-gradient-to-r from-violet-50 to-fuchsia-50 flex flex-col sm:flex-row sm:items-center sm:justify-between gap-4">
         <div className="flex items-start gap-3">
-          <div className="w-10 h-10 rounded-xl bg-gradient-to-br from-violet-600 to-fuchsia-600 text-white flex items-center justify-center flex-shrink-0">
+          <div className="w-10 h-10 rounded-xl bg-gradient-to-br from-violet-600 to-violet-700 text-white flex items-center justify-center flex-shrink-0">
             <Icon.Network className="w-5 h-5" />
           </div>
           <div>
@@ -2326,7 +2326,7 @@ const Dashboard: React.FC = () => {
         </div>
         <button
           onClick={() => navigate('/ingestion')}
-          className="flex-shrink-0 px-4 py-2 text-sm font-semibold text-white rounded-lg bg-gradient-to-r from-violet-600 to-fuchsia-600 hover:from-violet-700 hover:to-fuchsia-700 transition"
+          className="flex-shrink-0 px-4 py-2 text-sm font-semibold text-white rounded-lg bg-gradient-to-r from-violet-600 to-violet-700 hover:from-violet-700 hover:to-fuchsia-700 transition"
         >
           Open Live Ingestion
         </button>
@@ -2476,7 +2476,7 @@ const Dashboard: React.FC = () => {
                 onClick={() => setActiveTab(tab.key as TabType)}
                 className={`inline-flex items-center gap-2 px-4 py-2 rounded-xl text-sm font-semibold transition ${
                   active
-                    ? 'bg-gradient-to-r from-violet-600 to-fuchsia-600 text-white shadow-sm'
+                    ? 'bg-gradient-to-r from-violet-600 to-violet-700 text-white shadow-sm'
                     : 'text-slate-600 hover:bg-violet-50 hover:text-violet-700'
                 }`}
               >
@@ -2654,7 +2654,7 @@ const Dashboard: React.FC = () => {
                   >
                     Prev
                   </button>
-                  <span className="px-2.5 py-1 rounded-lg bg-gradient-to-r from-violet-600 to-fuchsia-600 text-white font-semibold">
+                  <span className="px-2.5 py-1 rounded-lg bg-gradient-to-r from-violet-600 to-violet-700 text-white font-semibold">
                     {uploadPage + 1} / {uploadTotalPages}
                   </span>
                   <button
@@ -2765,7 +2765,7 @@ const Dashboard: React.FC = () => {
                       onClick={() => handleNetworkLayout('hierarchical')}
                       className={`px-2.5 py-1 text-[11px] font-semibold transition ${
                         networkLayout === 'hierarchical'
-                          ? 'bg-gradient-to-r from-violet-600 to-fuchsia-600 text-white'
+                          ? 'bg-gradient-to-r from-violet-600 to-violet-700 text-white'
                           : 'text-slate-600 hover:text-violet-700 hover:bg-violet-50'
                       }`}
                       title="Hierarchical Layout"
@@ -2776,7 +2776,7 @@ const Dashboard: React.FC = () => {
                       onClick={() => handleNetworkLayout('force')}
                       className={`px-2.5 py-1 text-[11px] font-semibold border-l border-slate-200 transition ${
                         networkLayout === 'force'
-                          ? 'bg-gradient-to-r from-violet-600 to-fuchsia-600 text-white'
+                          ? 'bg-gradient-to-r from-violet-600 to-violet-700 text-white'
                           : 'text-slate-600 hover:text-violet-700 hover:bg-violet-50'
                       }`}
                       title="Force Layout"
@@ -2806,7 +2806,7 @@ const Dashboard: React.FC = () => {
                       onClick={() => toggleNetworkView('detailed')}
                       className={`p-1.5 transition ${
                         networkView === 'detailed'
-                          ? 'bg-gradient-to-r from-violet-600 to-fuchsia-600 text-white'
+                          ? 'bg-gradient-to-r from-violet-600 to-violet-700 text-white'
                           : 'text-slate-600 hover:text-violet-700 hover:bg-violet-50'
                       }`}
                       title="Detailed View"
@@ -2819,7 +2819,7 @@ const Dashboard: React.FC = () => {
                       onClick={() => toggleNetworkView('compact')}
                       className={`p-1.5 border-l border-slate-200 transition ${
                         networkView === 'compact'
-                          ? 'bg-gradient-to-r from-violet-600 to-fuchsia-600 text-white'
+                          ? 'bg-gradient-to-r from-violet-600 to-violet-700 text-white'
                           : 'text-slate-600 hover:text-violet-700 hover:bg-violet-50'
                       }`}
                       title="Compact View"
@@ -3141,7 +3141,7 @@ const PurdueFlowWidget: React.FC<{ stats: { eastWest: number; northSouth: number
         </div>
         <div className="h-3 rounded-full overflow-hidden bg-slate-100 flex">
           <div
-            className="bg-gradient-to-r from-violet-600 to-fuchsia-600"
+            className="bg-gradient-to-r from-violet-600 to-violet-700"
             style={{ width: `${stats.eastWestPct}%` }}
             title={`${stats.eastWest.toLocaleString()} flows`}
           />

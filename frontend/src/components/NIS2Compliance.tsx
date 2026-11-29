@@ -422,7 +422,7 @@ const NIS2Compliance: React.FC = () => {
                         </div>
                         <button
                           onClick={() => generateEarlyWarning(inc.alertId)}
-                          className="flex-shrink-0 px-3 py-1.5 rounded-lg bg-gradient-to-br from-violet-600 to-fuchsia-600 text-white text-xs font-semibold hover:shadow-lg hover:shadow-violet-500/30 transition"
+                          className="flex-shrink-0 px-3 py-1.5 rounded-lg bg-gradient-to-br from-violet-600 to-violet-700 text-white text-xs font-semibold hover:shadow-lg hover:shadow-violet-500/30 transition"
                         >
                           Generate report
                         </button>
@@ -524,7 +524,7 @@ const NIS2Compliance: React.FC = () => {
                               initial={{ width: 0 }}
                               animate={{ width: `${pct}%` }}
                               transition={{ duration: 0.8, delay: 0.2 + i * 0.03 }}
-                              className="h-full bg-gradient-to-r from-violet-600 to-fuchsia-600 rounded-md"
+                              className="h-full bg-gradient-to-r from-violet-600 to-violet-700 rounded-md"
                             />
                           </div>
                         </div>
@@ -619,7 +619,7 @@ const NIS2Compliance: React.FC = () => {
                     <motion.div
                       animate={{ width: `${assessmentScore.score}%` }}
                       transition={{ duration: 0.6 }}
-                      className="h-full bg-gradient-to-r from-violet-600 to-fuchsia-600 rounded-full"
+                      className="h-full bg-gradient-to-r from-violet-600 to-violet-700 rounded-full"
                     />
                   </div>
                   <p className="text-[10px] text-slate-500 mt-2">YES = full credit · PARTIAL = half credit · NO = no credit</p>

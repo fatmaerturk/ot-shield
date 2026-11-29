@@ -343,7 +343,7 @@ const Login: React.FC = () => {
       <main className="flex-1 flex items-center justify-center px-6 sm:px-10 py-12 relative">
         {/* mobile brand header */}
         <div className="lg:hidden absolute top-6 left-6 flex items-center gap-2">
-          <div className="w-9 h-9 rounded-xl bg-gradient-to-br from-violet-600 to-fuchsia-600 flex items-center justify-center">
+          <div className="w-9 h-9 rounded-xl bg-gradient-to-br from-violet-600 to-violet-700 flex items-center justify-center">
             <Icon.Shield className="w-5 h-5 text-white" />
           </div>
           <span className="font-semibold tracking-tight text-gray-900">OTShield</span>

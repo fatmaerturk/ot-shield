@@ -2233,7 +2233,7 @@ const Alerts: React.FC = () => {
           </button>
           <button
             onClick={exportXLSX}
-                  className="px-3 py-1 bg-gradient-to-r from-violet-600 to-fuchsia-600 text-white text-sm rounded hover:shadow-md transition"
+                  className="px-3 py-1 bg-gradient-to-r from-violet-600 to-violet-700 text-white text-sm rounded hover:shadow-md transition"
           >
             Export XLSX
           </button>
@@ -2275,7 +2275,7 @@ const Alerts: React.FC = () => {
                 <div className="flex items-center space-x-2">
                   <button
                     onClick={() => handleBulkAction('acknowledge')}
-                    className="px-3 py-1 bg-gradient-to-r from-violet-600 to-fuchsia-600 text-white text-sm rounded hover:shadow-md transition"
+                    className="px-3 py-1 bg-gradient-to-r from-violet-600 to-violet-700 text-white text-sm rounded hover:shadow-md transition"
                   >
                     Acknowledge Selected
                   </button>
@@ -2624,7 +2624,7 @@ const Alerts: React.FC = () => {
                     onClick={handleCorrelationViewToggle}
                     className={`px-4 py-2 rounded-lg text-sm font-medium transition-colors ${
                       correlationView === 'groups'
-                        ? 'bg-gradient-to-r from-violet-600 to-fuchsia-600 text-white hover:shadow-md'
+                        ? 'bg-gradient-to-r from-violet-600 to-violet-700 text-white hover:shadow-md'
                         : 'bg-slate-100 text-slate-700 hover:bg-slate-200'
                     }`}
                   >
@@ -2787,7 +2787,7 @@ const Alerts: React.FC = () => {
                     className={`px-4 py-2 rounded-lg transition duration-200 flex items-center space-x-2 text-white ${
                       enrichmentLoading
                         ? 'bg-slate-400 cursor-not-allowed'
-                        : 'bg-gradient-to-r from-violet-600 to-fuchsia-600 hover:shadow-md'
+                        : 'bg-gradient-to-r from-violet-600 to-violet-700 hover:shadow-md'
                     }`}
                     disabled={enrichmentLoading}
                   >
@@ -3608,7 +3608,7 @@ const Alerts: React.FC = () => {
                       </div>
                       
                       <div className="flex justify-end space-x-2 mt-3 pt-3 border-t border-slate-200">
-                        <button className="px-3 py-1 bg-gradient-to-r from-violet-600 to-fuchsia-600 text-white text-sm rounded hover:shadow-md transition">
+                        <button className="px-3 py-1 bg-gradient-to-r from-violet-600 to-violet-700 text-white text-sm rounded hover:shadow-md transition">
                           Update Status
                         </button>
                       </div>
@@ -3964,7 +3964,7 @@ const AlertDetailDrawer: React.FC<AlertDetailDrawerProps> = ({
             {alert.status === 'NEW' && (
               <button
                 onClick={() => void postStatusAction('acknowledge')}
-                className="px-3 py-1.5 rounded-lg text-xs font-semibold text-white bg-gradient-to-r from-violet-600 to-fuchsia-600 hover:shadow-md transition"
+                className="px-3 py-1.5 rounded-lg text-xs font-semibold text-white bg-gradient-to-r from-violet-600 to-violet-700 hover:shadow-md transition"
               >
                 Acknowledge
               </button>
@@ -4058,7 +4058,7 @@ const AlertDetailDrawer: React.FC<AlertDetailDrawerProps> = ({
               <button
                 onClick={() => void postNote()}
                 disabled={postingNote || !newNote.trim()}
-                className="px-3 py-2 rounded-lg text-xs font-semibold text-white bg-gradient-to-r from-violet-600 to-fuchsia-600 disabled:opacity-50"
+                className="px-3 py-2 rounded-lg text-xs font-semibold text-white bg-gradient-to-r from-violet-600 to-violet-700 disabled:opacity-50"
               >
                 {postingNote ? 'Posting…' : 'Post'}
               </button>

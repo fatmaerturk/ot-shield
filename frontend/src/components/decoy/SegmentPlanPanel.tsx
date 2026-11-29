@@ -89,7 +89,7 @@ const SegmentPlanPanel: React.FC = () => {
                   <button
                     onClick={() => cloneHere(s)}
                     disabled={cloning === s.subnet}
-                    className="text-[10px] font-bold px-2.5 py-1 rounded-lg bg-gradient-to-r from-violet-600 to-fuchsia-600 text-white hover:shadow disabled:opacity-50 whitespace-nowrap"
+                    className="text-[10px] font-bold px-2.5 py-1 rounded-lg bg-gradient-to-r from-violet-600 to-violet-700 text-white hover:shadow disabled:opacity-50 whitespace-nowrap"
                   >
                     {cloning === s.subnet ? 'Starting…' : 'Clone a device here'}
                   </button>

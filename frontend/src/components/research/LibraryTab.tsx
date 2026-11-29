@@ -242,7 +242,7 @@ const LibraryTab: React.FC<LibraryTabProps> = ({ onStatsChange }) => {
         <div className="rounded-2xl ring-1 ring-slate-200 bg-white">
           <div className="px-4 py-3 flex items-center justify-between gap-3">
             <div className="flex items-center gap-3 min-w-0">
-              <div className="w-9 h-9 rounded-lg bg-gradient-to-br from-violet-600 to-fuchsia-600 text-white flex items-center justify-center flex-shrink-0">
+              <div className="w-9 h-9 rounded-lg bg-gradient-to-br from-violet-600 to-violet-700 text-white flex items-center justify-center flex-shrink-0">
                 <Icon.Alert className="w-4 h-4" />
               </div>
               <div className="min-w-0">
@@ -279,7 +279,7 @@ const LibraryTab: React.FC<LibraryTabProps> = ({ onStatsChange }) => {
                 type="button"
                 onClick={() => void runDiagnostics()}
                 disabled={diagLoading}
-                className="px-3 py-1.5 rounded-lg text-xs font-semibold text-white bg-gradient-to-r from-violet-600 to-fuchsia-600 hover:shadow-md hover:shadow-violet-500/30 transition disabled:opacity-60"
+                className="px-3 py-1.5 rounded-lg text-xs font-semibold text-white bg-gradient-to-r from-violet-600 to-violet-700 hover:shadow-md hover:shadow-violet-500/30 transition disabled:opacity-60"
               >
                 {diagLoading ? 'Checking…' : 'Run diagnostics'}
               </button>
@@ -496,7 +496,7 @@ const LibraryTab: React.FC<LibraryTabProps> = ({ onStatsChange }) => {
                       >
                         <td className="py-3 px-3">
                           <div className="flex items-center gap-3">
-                            <div className="w-8 h-8 rounded-lg bg-gradient-to-br from-violet-600 to-fuchsia-600 text-white flex items-center justify-center flex-shrink-0">
+                            <div className="w-8 h-8 rounded-lg bg-gradient-to-br from-violet-600 to-violet-700 text-white flex items-center justify-center flex-shrink-0">
                               <Icon.Layers className="w-4 h-4" />
                             </div>
                             <div className="min-w-0">

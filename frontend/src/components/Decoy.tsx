@@ -311,7 +311,7 @@ const Decoy: React.FC = () => {
                 <button
                   onClick={handleDeployAll}
                   disabled={deployingAll}
-                  className="text-[10px] font-bold px-2.5 py-1 rounded-lg bg-gradient-to-r from-violet-600 to-fuchsia-600 text-white hover:shadow disabled:opacity-50 whitespace-nowrap"
+                  className="text-[10px] font-bold px-2.5 py-1 rounded-lg bg-gradient-to-r from-violet-600 to-violet-700 text-white hover:shadow disabled:opacity-50 whitespace-nowrap"
                 >
                   {deployingAll ? 'Deploying...' : `Close all gaps (${highGaps.length})`}
                 </button>
@@ -388,7 +388,7 @@ const Decoy: React.FC = () => {
                     <button
                       onClick={() => handleDeploy(r)}
                       disabled={deploying === r.protocol}
-                      className="text-[10px] font-bold px-2.5 py-1 rounded-lg bg-gradient-to-r from-violet-600 to-fuchsia-600 text-white hover:shadow disabled:opacity-50 whitespace-nowrap"
+                      className="text-[10px] font-bold px-2.5 py-1 rounded-lg bg-gradient-to-r from-violet-600 to-violet-700 text-white hover:shadow disabled:opacity-50 whitespace-nowrap"
                     >
                       {deploying === r.protocol ? 'Deploying…' : 'Deploy'}
                     </button>
@@ -844,7 +844,7 @@ const AttackerHeader: React.FC<{ engagement: Engagement }> = ({ engagement }) =>
     <div className="bg-white rounded-2xl ring-1 ring-slate-200/70 shadow-sm p-5">
       <div className="flex flex-col lg:flex-row lg:items-center lg:justify-between gap-4">
         <div className="flex items-center gap-4 min-w-0">
-          <div className={`w-12 h-12 rounded-xl flex items-center justify-center text-white bg-gradient-to-br from-violet-600 to-fuchsia-600`}>
+          <div className={`w-12 h-12 rounded-xl flex items-center justify-center text-white bg-gradient-to-br from-violet-600 to-violet-700`}>
             <Icon.Target />
           </div>
           <div className="min-w-0">

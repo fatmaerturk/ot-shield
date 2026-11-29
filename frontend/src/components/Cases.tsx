@@ -160,7 +160,7 @@ const Cases: React.FC = () => {
                     onClick={() => { setStatusFilter(s); setPage(0); }}
                     className={`px-3 py-1.5 rounded-full text-xs font-semibold transition ring-1 ${
                       active
-                        ? 'bg-gradient-to-r from-violet-600 to-fuchsia-600 text-white ring-violet-500 shadow'
+                        ? 'bg-gradient-to-r from-violet-600 to-violet-700 text-white ring-violet-500 shadow'
                         : 'bg-white text-slate-600 ring-slate-200 hover:ring-violet-300 hover:text-violet-700'
                     }`}
                   >
@@ -280,7 +280,7 @@ const Cases: React.FC = () => {
                     <td className="py-3 pr-3">
                       {c.assigneeName ? (
                         <span className="inline-flex items-center gap-2">
-                          <span className="w-6 h-6 rounded-full bg-gradient-to-br from-violet-600 to-fuchsia-600 text-white text-[10px] flex items-center justify-center font-bold">
+                          <span className="w-6 h-6 rounded-full bg-gradient-to-br from-violet-600 to-violet-700 text-white text-[10px] flex items-center justify-center font-bold">
                             {initials(c.assigneeName)}
                           </span>
                           <span className="text-slate-700">{c.assigneeName}</span>
@@ -319,7 +319,7 @@ const Cases: React.FC = () => {
                   disabled={page === 0}
                   className="px-2 py-1 rounded-md ring-1 ring-slate-200 bg-white hover:bg-slate-50 disabled:opacity-40"
                 >Prev</button>
-                <span className="px-3 py-1 rounded-md bg-gradient-to-r from-violet-600 to-fuchsia-600 text-white font-semibold">
+                <span className="px-3 py-1 rounded-md bg-gradient-to-r from-violet-600 to-violet-700 text-white font-semibold">
                   {page + 1}
                 </span>
                 <button
@@ -469,7 +469,7 @@ const NewCaseModal: React.FC<{
           <button
             onClick={submit}
             disabled={submitting || !title.trim()}
-            className="px-4 py-2 text-sm rounded-lg text-white font-semibold bg-gradient-to-r from-violet-600 to-fuchsia-600 hover:from-violet-700 hover:to-fuchsia-700 disabled:opacity-50"
+            className="px-4 py-2 text-sm rounded-lg text-white font-semibold bg-gradient-to-r from-violet-600 to-violet-700 hover:from-violet-700 hover:to-fuchsia-700 disabled:opacity-50"
           >{submitting ? 'Creating…' : 'Open case'}</button>
         </div>
       </div>

@@ -80,7 +80,7 @@ const EngagementMitreChain: React.FC<Props> = ({ engagement, onSelectEvent }) =>
         <ol className="relative border-l-2 border-violet-200 pl-5 space-y-4">
           {tactics.map(tac => (
             <li key={tac.id} className="relative">
-              <span className="absolute -left-[27px] top-1 w-4 h-4 rounded-full bg-gradient-to-br from-violet-600 to-fuchsia-600 ring-4 ring-white shadow" />
+              <span className="absolute -left-[27px] top-1 w-4 h-4 rounded-full bg-gradient-to-br from-violet-600 to-violet-700 ring-4 ring-white shadow" />
               <div className="flex items-baseline gap-2">
                 <span className="text-[10px] uppercase tracking-wider text-violet-500 font-semibold">Tactic #{tac.order}</span>
                 <span className="text-sm font-bold text-slate-900">{tac.name}</span>
@@ -123,7 +123,7 @@ const FingerprintHeader: React.FC<{ fp: BehavioralFingerprint; summary: string }
     .sort((a, b) => b[1] - a[1])
     .slice(0, 3);
   return (
-    <div className="rounded-lg bg-gradient-to-br from-violet-600 to-fuchsia-600 text-white p-3 ring-1 ring-white/20 shadow">
+    <div className="rounded-lg bg-gradient-to-br from-violet-600 to-violet-700 text-white p-3 ring-1 ring-white/20 shadow">
       <div className="flex items-center justify-between">
         <div>
           <div className="text-[10px] uppercase tracking-wider text-white/80 font-semibold">Behavioral fingerprint</div>
@@ -200,7 +200,7 @@ const TechniqueCard: React.FC<{
       </div>
       <div className="mt-1.5 h-1 rounded-full bg-slate-100 overflow-hidden">
         <div
-          className="h-full bg-gradient-to-r from-violet-600 to-fuchsia-600"
+          className="h-full bg-gradient-to-r from-violet-600 to-violet-700"
           style={{ width: `${Math.max(6, tech.confidence)}%` }}
         />
       </div>

@@ -247,7 +247,7 @@ const NotesPanel: React.FC<NotesPanelProps> = ({ annotations, onSave, onDelete }
           type="button"
           onClick={() => void submit()}
           disabled={!body.trim() || saving}
-          className="text-[11px] font-semibold text-white px-3 py-1 rounded-md bg-gradient-to-r from-violet-600 to-fuchsia-600 disabled:opacity-50"
+          className="text-[11px] font-semibold text-white px-3 py-1 rounded-md bg-gradient-to-r from-violet-600 to-violet-700 disabled:opacity-50"
         >
           {saving ? 'Saving…' : 'Save'}
         </button>
@@ -892,7 +892,7 @@ const ThreadsTab: React.FC = () => {
               <div key={m.id} className={`flex ${m.role === 'user' ? 'justify-end' : 'justify-start'}`}>
                 <div className={`max-w-[80%] rounded-2xl px-4 py-3 text-sm ${
                   m.role === 'user'
-                    ? 'bg-gradient-to-br from-violet-600 to-fuchsia-600 text-white'
+                    ? 'bg-gradient-to-br from-violet-600 to-violet-700 text-white'
                     : 'bg-slate-50 ring-1 ring-slate-200 text-slate-800'
                 }`}>
                   {m.role === 'assistant' && (

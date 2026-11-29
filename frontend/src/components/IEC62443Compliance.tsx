@@ -198,7 +198,7 @@ const FrCard: React.FC<{ fr: IecFR; expanded: boolean; onToggle: () => void; sta
   return (
     <div className="rounded-2xl ring-1 ring-slate-200 bg-white overflow-hidden">
       <button onClick={onToggle} className="w-full flex items-center gap-4 p-4 text-left hover:bg-slate-50 transition">
-        <span className="flex-shrink-0 inline-flex items-center justify-center w-12 h-12 rounded-xl bg-gradient-to-br from-violet-600 to-fuchsia-600 text-white font-bold text-sm">{fr.fr}</span>
+        <span className="flex-shrink-0 inline-flex items-center justify-center w-12 h-12 rounded-xl bg-gradient-to-br from-violet-600 to-violet-700 text-white font-bold text-sm">{fr.fr}</span>
         <div className="min-w-0 flex-1">
           <div className="text-sm font-semibold text-slate-800">{fr.name} <span className="text-slate-400 font-normal">({fr.code})</span></div>
           <div className="text-xs text-slate-500 truncate">{fr.description}</div>
@@ -211,7 +211,7 @@ const FrCard: React.FC<{ fr: IecFR; expanded: boolean; onToggle: () => void; sta
           <div className="w-28">
             <div className="flex justify-between text-[10px] text-slate-500 mb-0.5"><span>{fr.coveragePct}%</span><span>{fr.compliant}/{fr.total}</span></div>
             <div className="h-2 bg-slate-100 rounded-full overflow-hidden">
-              <div className="h-full bg-gradient-to-r from-violet-600 to-fuchsia-600 rounded-full" style={{ width: `${fr.coveragePct}%` }} />
+              <div className="h-full bg-gradient-to-r from-violet-600 to-violet-700 rounded-full" style={{ width: `${fr.coveragePct}%` }} />
             </div>
           </div>
         </div>

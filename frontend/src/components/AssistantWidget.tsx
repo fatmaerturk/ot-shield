@@ -561,7 +561,7 @@ const SourceList: React.FC<{ citations: AssistantCitation[] }> = ({ citations })
           title={c.snippet}
           className="inline-flex items-center gap-1.5 max-w-full px-2 py-1 rounded-full text-[11px] font-medium text-violet-700 bg-violet-50 border border-violet-200 hover:bg-violet-100 transition cursor-help"
         >
-          <span className="inline-flex items-center justify-center w-4 h-4 rounded-full bg-gradient-to-br from-violet-600 to-fuchsia-600 text-white text-[9px] font-bold">
+          <span className="inline-flex items-center justify-center w-4 h-4 rounded-full bg-gradient-to-br from-violet-600 to-violet-700 text-white text-[9px] font-bold">
             {c.index}
           </span>
           <span className="truncate max-w-[160px]">{c.source}</span>

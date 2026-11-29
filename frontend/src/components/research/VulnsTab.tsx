@@ -377,7 +377,7 @@ const VulnsTab: React.FC = () => {
                       >
                         <td className="py-3 px-3">
                           <div className="flex items-start gap-3">
-                            <div className="w-8 h-8 rounded-lg bg-gradient-to-br from-violet-600 to-fuchsia-600 text-white flex items-center justify-center flex-shrink-0">
+                            <div className="w-8 h-8 rounded-lg bg-gradient-to-br from-violet-600 to-violet-700 text-white flex items-center justify-center flex-shrink-0">
                               <Icon.Shield className="w-4 h-4" />
                             </div>
                             <div className="min-w-0">
@@ -653,7 +653,7 @@ const VulnDetailDrawer: React.FC<VulnDetailDrawerProps> = ({ id, onClose }) => {
                   <>
                     <button
                       onClick={saveEdit}
-                      className="px-3 py-1.5 rounded-lg text-xs font-semibold text-white bg-gradient-to-r from-violet-600 to-fuchsia-600"
+                      className="px-3 py-1.5 rounded-lg text-xs font-semibold text-white bg-gradient-to-r from-violet-600 to-violet-700"
                     >
                       Save
                     </button>
@@ -886,7 +886,7 @@ const VulnDetailDrawer: React.FC<VulnDetailDrawerProps> = ({ id, onClose }) => {
                       <div className="flex gap-2">
                         <button
                           onClick={() => runTransition(transitioning)}
-                          className="px-3 py-1.5 rounded-lg text-xs font-semibold text-white bg-gradient-to-r from-violet-600 to-fuchsia-600"
+                          className="px-3 py-1.5 rounded-lg text-xs font-semibold text-white bg-gradient-to-r from-violet-600 to-violet-700"
                         >
                           Confirm transition
                         </button>

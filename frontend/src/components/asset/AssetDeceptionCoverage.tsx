@@ -179,7 +179,7 @@ const AssetDeceptionCoverage: React.FC<Props> = ({ assetId, assetName }) => {
             <button
               onClick={handleDeploy}
               disabled={deploying}
-              className="shrink-0 text-xs font-bold px-3 py-2 rounded-lg bg-gradient-to-r from-violet-600 to-fuchsia-600 text-white hover:shadow disabled:opacity-50 whitespace-nowrap"
+              className="shrink-0 text-xs font-bold px-3 py-2 rounded-lg bg-gradient-to-r from-violet-600 to-violet-700 text-white hover:shadow disabled:opacity-50 whitespace-nowrap"
             >
               {deploying ? 'Deploying…' : 'Deploy matching decoy'}
             </button>
@@ -228,7 +228,7 @@ const AssetDeceptionCoverage: React.FC<Props> = ({ assetId, assetName }) => {
               <button
                 onClick={handleClone}
                 disabled={cloning}
-                className="text-xs font-bold px-3 py-2 rounded-lg bg-gradient-to-r from-violet-600 to-fuchsia-600 text-white hover:shadow disabled:opacity-50 whitespace-nowrap"
+                className="text-xs font-bold px-3 py-2 rounded-lg bg-gradient-to-r from-violet-600 to-violet-700 text-white hover:shadow disabled:opacity-50 whitespace-nowrap"
               >
                 {cloning ? 'Starting…' : 'Clone this asset'}
               </button>

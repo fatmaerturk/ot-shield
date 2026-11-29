@@ -232,7 +232,7 @@ const Honeytoken: React.FC = () => {
             <button
               onClick={handleCreate}
               disabled={creating}
-              className="w-full inline-flex items-center justify-center gap-2 px-4 py-2.5 rounded-xl text-sm font-bold text-white bg-gradient-to-r from-violet-600 to-fuchsia-600 hover:shadow disabled:opacity-50"
+              className="w-full inline-flex items-center justify-center gap-2 px-4 py-2.5 rounded-xl text-sm font-bold text-white bg-gradient-to-r from-violet-600 to-violet-700 hover:shadow disabled:opacity-50"
             >
               {creating ? 'Generating…' : 'Generate honeytoken'}
             </button>

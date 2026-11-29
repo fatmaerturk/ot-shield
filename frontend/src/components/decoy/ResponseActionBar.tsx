@@ -185,7 +185,7 @@ const ResponseActionBar: React.FC<Props> = ({ engagement, onActionApplied }) => 
                 className={`px-4 py-1.5 text-sm font-semibold rounded-lg text-white shadow-sm ${
                   pending.intent === 'danger'
                     ? 'bg-gradient-to-r from-rose-500 to-pink-500'
-                    : 'bg-gradient-to-r from-violet-600 to-fuchsia-600'
+                    : 'bg-gradient-to-r from-violet-600 to-violet-700'
                 } disabled:opacity-50`}
               >
                 {busy ? 'Applying...' : 'Apply action'}

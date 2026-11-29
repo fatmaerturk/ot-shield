@@ -214,7 +214,7 @@ const SiemForwarding: React.FC = () => {
             <button
               onClick={save}
               disabled={saving}
-              className="px-4 py-2 text-sm font-semibold text-white rounded-lg bg-gradient-to-r from-violet-600 to-fuchsia-600 hover:shadow-md transition disabled:opacity-50"
+              className="px-4 py-2 text-sm font-semibold text-white rounded-lg bg-gradient-to-r from-violet-600 to-violet-700 hover:shadow-md transition disabled:opacity-50"
             >
               {saving ? 'Saving...' : 'Save configuration'}
             </button>

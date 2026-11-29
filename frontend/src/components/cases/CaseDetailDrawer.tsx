@@ -239,7 +239,7 @@ const TimelineSection: React.FC<{
           <button
             onClick={post}
             disabled={posting || !comment.trim()}
-            className="px-3 py-1.5 text-xs font-semibold text-white rounded-md bg-gradient-to-r from-violet-600 to-fuchsia-600 hover:from-violet-700 hover:to-fuchsia-700 disabled:opacity-50"
+            className="px-3 py-1.5 text-xs font-semibold text-white rounded-md bg-gradient-to-r from-violet-600 to-violet-700 hover:from-violet-700 hover:to-fuchsia-700 disabled:opacity-50"
           >
             {posting ? 'Posting…' : 'Add note'}
           </button>
@@ -415,7 +415,7 @@ const AssignCard: React.FC<{ c: CaseDTO; onChanged: () => void }> = ({ c, onChan
       {!editing ? (
         c.assigneeName ? (
           <div className="flex items-center gap-2">
-            <span className="w-8 h-8 rounded-full bg-gradient-to-br from-violet-600 to-fuchsia-600 text-white flex items-center justify-center text-xs font-bold">
+            <span className="w-8 h-8 rounded-full bg-gradient-to-br from-violet-600 to-violet-700 text-white flex items-center justify-center text-xs font-bold">
               {initials(c.assigneeName)}
             </span>
             <span className="text-sm font-medium text-slate-800">{c.assigneeName}</span>

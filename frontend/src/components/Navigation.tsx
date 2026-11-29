@@ -452,7 +452,7 @@ const Navigation: React.FC<NavigationProps> = ({ user }) => {
                                 <div
                                   className={`mt-0.5 w-7 h-7 rounded-lg flex items-center justify-center flex-shrink-0 ${
                                     childActive
-                                      ? 'bg-gradient-to-br from-violet-600 to-fuchsia-600 text-white'
+                                      ? 'bg-gradient-to-br from-violet-600 to-violet-700 text-white'
                                       : 'bg-slate-100 text-slate-500'
                                   }`}
                                 >

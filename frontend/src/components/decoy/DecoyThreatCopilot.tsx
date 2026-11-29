@@ -68,7 +68,7 @@ const DecoyThreatCopilot: React.FC<{ ip: string }> = ({ ip }) => {
         <button
           onClick={assess}
           disabled={loading}
-          className="text-[10px] font-bold px-2.5 py-1 rounded-lg bg-gradient-to-r from-violet-600 to-fuchsia-600 text-white hover:shadow disabled:opacity-50 whitespace-nowrap"
+          className="text-[10px] font-bold px-2.5 py-1 rounded-lg bg-gradient-to-r from-violet-600 to-violet-700 text-white hover:shadow disabled:opacity-50 whitespace-nowrap"
         >
           {loading ? 'Assessing...' : asked ? 'Re-assess' : 'Ask copilot'}
         </button>
