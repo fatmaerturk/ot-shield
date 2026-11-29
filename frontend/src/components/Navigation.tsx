@@ -495,7 +495,7 @@ const Navigation: React.FC<NavigationProps> = ({ user }) => {
                     className={`px-3 py-2 rounded-lg text-sm font-medium inline-flex items-center gap-1.5 transition ${settingsAlign} ${
                       active
                         ? item.emphasis
-                          ? 'bg-gradient-to-r from-pink-500/30 to-violet-500/30 text-white ring-1 ring-white/20 shadow-inner'
+                          ? 'bg-gradient-to-r from-violet-500/30 to-violet-600/30 text-white ring-1 ring-white/20 shadow-inner'
                           : 'bg-white/15 text-white shadow-inner ring-1 ring-white/10'
                         : item.emphasis
                           ? 'text-white hover:bg-white/15 ring-1 ring-white/15'
@@ -533,7 +533,7 @@ const Navigation: React.FC<NavigationProps> = ({ user }) => {
                 }}
                 className={`px-3 py-1 rounded-full text-[11px] font-semibold transition ${
                   mode === 'RESEARCH'
-                    ? 'bg-gradient-to-r from-fuchsia-500 to-violet-500 text-white shadow-lg shadow-violet-500/30'
+                    ? 'bg-gradient-to-r from-violet-600 to-violet-700 text-white shadow-lg shadow-violet-900/40'
                     : 'text-violet-100 hover:text-white'
                 }`}
                 title="Tear-down assistant focus: library, threads, findings, vulns"
@@ -552,7 +552,7 @@ const Navigation: React.FC<NavigationProps> = ({ user }) => {
                 }}
                 className={`px-3 py-1 rounded-full text-[11px] font-semibold transition ${
                   mode === 'SOC'
-                    ? 'bg-gradient-to-r from-pink-500 to-fuchsia-500 text-white shadow-lg shadow-fuchsia-500/30'
+                    ? 'bg-gradient-to-r from-violet-600 to-violet-700 text-white shadow-lg shadow-violet-900/40'
                     : 'text-violet-100 hover:text-white'
                 }`}
                 title="Full OTShield SOC: alerts, cases, decoys, compliance"
@@ -564,7 +564,7 @@ const Navigation: React.FC<NavigationProps> = ({ user }) => {
             {user && (
               <>
                 <div className="hidden sm:flex items-center gap-2 px-3 py-1.5 rounded-full bg-white/10 ring-1 ring-white/15">
-                  <div className="w-6 h-6 rounded-full bg-gradient-to-br from-fuchsia-500 to-violet-600 flex items-center justify-center text-[10px] font-bold text-white ring-1 ring-white/20">
+                  <div className="w-6 h-6 rounded-full bg-gradient-to-br from-violet-500 to-violet-700 flex items-center justify-center text-[10px] font-bold text-white ring-1 ring-white/20">
                     {user.username?.slice(0, 1).toUpperCase()}
                   </div>
                   <span className="text-xs font-medium text-violet-50">{user.username}</span>

@@ -2707,10 +2707,6 @@ const Alerts: React.FC = () => {
               <div className="flex items-center justify-between mb-4">
                 <h3 className="text-lg font-semibold text-slate-800">Threat Intelligence Enrichment</h3>
                 <div className="flex items-center space-x-4">
-                  {/* Debug display - temporary */}
-                  <div className="text-xs text-slate-500 bg-slate-100 px-2 py-1 rounded">
-                    Debug: enrichmentData.size = {enrichmentData.size}
-                  </div>
                   <span className="text-sm text-slate-600">
                     {Array.from(enrichmentData.keys()).length} IP addresses enriched
                   </span>
@@ -2874,7 +2870,6 @@ const Alerts: React.FC = () => {
                               <div>
                                 <span className="text-slate-500">Location:</span>
                                 <p className="font-medium">{data.city}, {data.country}</p>
-                                <p className="text-xs text-slate-400">Debug: city="{data.city}", country="{data.country}"</p>
                               </div>
                               <div>
                                 <span className="text-slate-500">ISP:</span>
@@ -2981,20 +2976,6 @@ const Alerts: React.FC = () => {
                   <p className="text-sm">
                     This will analyze all IP addresses in your alerts and provide detailed threat intelligence information
                   </p>
-                </div>
-              )}
-
-              {/* Debug Information */}
-              {showEnrichmentDetails && (
-                <div className="bg-slate-100 border border-slate-300 rounded-lg p-3 mb-4 text-xs text-slate-600">
-                  <p><strong>Debug Info:</strong></p>
-                  <p>enrichmentData.size: {enrichmentData.size}</p>
-                  <p>enrichmentLoading: {enrichmentLoading ? 'true' : 'false'}</p>
-                  <p>showEnrichmentDetails: {showEnrichmentDetails ? 'true' : 'false'}</p>
-                  <p>Unique IPs found: {Array.from(new Set([
-                    ...alerts.map(alert => alert.sourceIp).filter(Boolean),
-                    ...alerts.map(alert => alert.destinationIp).filter(Boolean)
-                  ])).length}</p>
                 </div>
               )}
 
