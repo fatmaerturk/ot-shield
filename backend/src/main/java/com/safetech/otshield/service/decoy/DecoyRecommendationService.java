@@ -453,6 +453,62 @@ public class DecoyRecommendationService {
      * manuals / vulns with citations.
      */
     public Map<String, Object> buildThreatQuestion(String ip) {
+        AttackerEvidence ev = gatherEvidence(ip);
+
+        String question = "An attacker (" + ip + (ev.country() != null ? ", " + ev.country() : "")
+            + ") engaged our " + ev.protoList() + " decoy with these techniques: " + ev.techList()
+            + " (" + ev.count() + " interactions). " + ev.assetLine()
+            + " Based on the device manuals and known vulnerabilities in the knowledge base, does this"
+            + " attack pattern threaten these real assets? If so, name the specific weaknesses or CVEs it"
+            + " could exploit and the mitigation we should apply. Cite the manual.";
+
+        return result(ip, ev, question);
+    }
+
+    /**
+     * Copilot tie-in #2: ask the research copilot for concrete, prioritised
+     * DEFENSIVE RECOMMENDATIONS for this attacker, grounded in the same real
+     * evidence (observed techniques + matching real assets) and the ingested
+     * knowledge base. The prompt constrains the model to the supplied evidence
+     * and cited sources, and asks it to flag when the knowledge base is too thin
+     * - so recommendations stay defensible rather than fabricated.
+     */
+    public Map<String, Object> buildRecommendationQuestion(String ip) {
+        AttackerEvidence ev = gatherEvidence(ip);
+
+        String question = "You are an ICS/OT security advisor. An attacker (" + ip
+            + (ev.country() != null ? ", " + ev.country() : "") + ") engaged our " + ev.protoList()
+            + " decoy with these techniques: " + ev.techList() + " (" + ev.count() + " interactions). "
+            + ev.assetLine()
+            + " Using ONLY the device manuals and known vulnerabilities in the knowledge base plus the"
+            + " evidence above, give 3-5 concrete, prioritised defensive recommendations to protect these"
+            + " REAL assets against this attacker. Format each on its own line as: '[PRIORITY] <short title>"
+            + " - <why, citing the manual or CVE> - Action: <specific step>'. Where you can, map the action"
+            + " to an IEC 62443 system requirement (SR x.x) or a MITRE ATT&CK for ICS mitigation. Recommend"
+            + " only what the evidence and sources support; if the knowledge base lacks what you need, say so"
+            + " instead of guessing. Cite your sources.";
+
+        return result(ip, ev, question);
+    }
+
+    private Map<String, Object> result(String ip, AttackerEvidence ev, String question) {
+        Map<String, Object> r = new LinkedHashMap<>();
+        r.put("ip", ip);
+        r.put("protocols", new ArrayList<>(ev.protocols()));
+        r.put("techniques", new ArrayList<>(ev.techniques()));
+        r.put("matchedAssets", ev.matched());
+        r.put("interactionCount", ev.count());
+        r.put("question", question);
+        return r;
+    }
+
+    /** Immutable bundle of the real signals we ground the copilot on for one attacker IP. */
+    private record AttackerEvidence(
+        Set<String> protocols, Set<String> techniques, int count, String country,
+        List<String> matched, String protoList, String techList, String assetLine) { }
+
+    /** Gather this attacker's observed protocols/techniques and the matching real assets. */
+    private AttackerEvidence gatherEvidence(String ip) {
         Set<String> protocols = new LinkedHashSet<>();
         Set<String> techniques = new LinkedHashSet<>();
         int count = 0;
@@ -487,20 +543,6 @@ public class DecoyRecommendationService {
             ? "Our real OT environment contains ICS devices speaking " + protoList + "."
             : "Our real inventory contains: " + String.join("; ", matched) + ".";
 
-        String question = "An attacker (" + ip + (country != null ? ", " + country : "")
-            + ") engaged our " + protoList + " decoy with these techniques: " + techList
-            + " (" + count + " interactions). " + assetLine
-            + " Based on the device manuals and known vulnerabilities in the knowledge base, does this"
-            + " attack pattern threaten these real assets? If so, name the specific weaknesses or CVEs it"
-            + " could exploit and the mitigation we should apply. Cite the manual.";
-
-        Map<String, Object> r = new LinkedHashMap<>();
-        r.put("ip", ip);
-        r.put("protocols", new ArrayList<>(protocols));
-        r.put("techniques", new ArrayList<>(techniques));
-        r.put("matchedAssets", matched);
-        r.put("interactionCount", count);
-        r.put("question", question);
-        return r;
+        return new AttackerEvidence(protocols, techniques, count, country, matched, protoList, techList, assetLine);
     }
 }

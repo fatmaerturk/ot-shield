@@ -205,6 +205,18 @@ public class DecoyController {
     }
 
     /**
+     * Copilot tie-in #2: a grounded question asking the research copilot for
+     * concrete, prioritised DEFENSIVE RECOMMENDATIONS against this attacker,
+     * constrained to the real evidence (observed techniques + matching real
+     * assets) and the ingested knowledge base. The frontend sends the returned
+     * question to /api/assistant/chat for a cited, prioritised answer.
+     */
+    @GetMapping("/attackers/{ip}/recommendation-question")
+    public ResponseEntity<Map<String, Object>> recommendationQuestion(@PathVariable String ip) {
+        return ResponseEntity.ok(recommendationService.buildRecommendationQuestion(ip));
+    }
+
+    /**
      * Save a copilot threat assessment as a SOC case - closes the loop from
      * decoy detection to copilot analysis to an actionable, tracked incident
      * (and NIS2 evidence). Body: { assessment, protocols? }.
@@ -212,22 +224,24 @@ public class DecoyController {
     @PostMapping("/attackers/{ip}/save-case")
     public ResponseEntity<?> saveCase(@PathVariable String ip, @RequestBody Map<String, Object> body) {
         String assessment = String.valueOf(body.getOrDefault("assessment", "")).trim();
+        boolean isRecommend = "recommend".equalsIgnoreCase(String.valueOf(body.getOrDefault("kind", "")));
 
         Set<String> tags = new LinkedHashSet<>();
         tags.add("decoy");
-        tags.add("copilot-assessment");
+        tags.add(isRecommend ? "copilot-recommendation" : "copilot-assessment");
         tags.add("ip:" + ip);
         Object protos = body.get("protocols");
         if (protos instanceof List<?>) {
             for (Object p : (List<?>) protos) if (p != null) tags.add("proto:" + p.toString().toLowerCase());
         }
 
+        String label = isRecommend ? "defensive recommendations" : "threat assessment";
         String description = "Attacker " + ip + " engaged the OT decoy fabric.\n\n"
-            + "Copilot threat assessment (grounded in the real asset inventory + ingested device manuals):\n\n"
-            + (assessment.isEmpty() ? "(no assessment text provided)" : assessment);
+            + "Copilot " + label + " (grounded in the real asset inventory + ingested device manuals):\n\n"
+            + (assessment.isEmpty() ? "(no " + label + " text provided)" : assessment);
 
         CreateCaseRequest req = CreateCaseRequest.builder()
-            .title("Threat assessment: " + ip + " vs real assets")
+            .title((isRecommend ? "Defensive recommendations: " : "Threat assessment: ") + ip + " vs real assets")
             .description(description)
             .priority(CasePriority.HIGH)
             .severity(AlertSeverity.HIGH)
