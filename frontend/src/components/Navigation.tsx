@@ -349,8 +349,7 @@ const Navigation: React.FC<NavigationProps> = ({ user }) => {
     <header
       className="fixed top-0 left-0 right-0 z-[9999] border-b border-white/10"
       style={{
-        background:
-          'linear-gradient(90deg, rgba(30,27,75,0.95) 0%, rgba(76,29,149,0.95) 50%, rgba(124,58,237,0.95) 100%)',
+        background: 'rgba(8,5,15,0.96)',
         backdropFilter: 'blur(12px)',
       }}
       data-nav-root
@@ -364,9 +363,17 @@ const Navigation: React.FC<NavigationProps> = ({ user }) => {
               className="flex items-center gap-2 pr-4 mr-2 border-r border-white/10 group"
               title={mode === 'RESEARCH' ? 'Go to Research Studio' : 'Go to Executive Briefing'}
             >
-              <div className="w-8 h-8 rounded-lg bg-gradient-to-br from-pink-400 to-violet-400 flex items-center justify-center shadow-lg shadow-violet-500/30 group-hover:shadow-pink-500/40 transition">
-                <Icon.Shield className="w-5 h-5 text-white" />
-              </div>
+              {/* Real OTShield mark, cropped from the full square logo to just
+                  the shield emblem; mixBlendMode:screen drops the black canvas
+                  so it sits seamlessly on the near-black nav. */}
+              <span
+                className="block w-10 h-10 rounded-lg shrink-0 group-hover:brightness-110 transition"
+                style={{
+                  background: 'url(/otshield-logo.webp) -16px -7px / 70px no-repeat',
+                  mixBlendMode: 'screen',
+                }}
+                aria-hidden="true"
+              />
               <span className="text-white font-bold text-sm tracking-tight hidden sm:block">
                 OTSHIELD
               </span>
