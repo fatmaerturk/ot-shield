@@ -212,12 +212,33 @@ const NetworkTopology: React.FC<NetworkTopologyProps> = ({ embedded = false, rel
   const [showUnknownOnly, setShowUnknownOnly] = useState<boolean>(false);
   const [isRefreshing, setIsRefreshing] = useState<boolean>(false);
   const [viewMode, setViewMode] = useState<ViewMode>('purdue');
+
+  // Scope source. The embedded Dashboard card is always scoped to the packets
+  // it passes down. The standalone page defaults to the GLOBAL inventory but
+  // can switch to "latest capture" - the last analyzed pcap, read from the
+  // same localStorage the Dashboard persists - so an upload is visible here too
+  // without losing the authoritative all-assets view (one click back).
+  const [localCapture] = useState<ScopedPacket[]>(() => {
+    if (embedded) return [];
+    try {
+      const raw = localStorage.getItem('packetInfos');
+      const arr = raw ? JSON.parse(raw) : [];
+      return Array.isArray(arr) ? (arr as ScopedPacket[]) : [];
+    } catch { return []; }
+  });
+  const [scopeMode, setScopeMode] = useState<'capture' | 'all'>(
+    () => (!embedded && localCapture.length > 0 ? 'capture' : 'all')
+  );
+  const activeScopedPackets: ScopedPacket[] = embedded
+    ? (scopedPackets ?? [])
+    : (scopeMode === 'capture' ? localCapture : []);
+
   // Dragos/Claroty-style map: default to a zone-aggregated OVERVIEW (one node
   // per IEC 62443 zone, flows bundled into conduits) instead of a hairball of
   // every endpoint. Clicking a zone focuses its devices (progressive disclosure).
   // Scoped (pcap) mode opens straight to the device view; global mode defaults
   // to the zone-aggregated overview.
-  const [overviewMode, setOverviewMode] = useState<boolean>(!(scopedPackets && scopedPackets.length));
+  const [overviewMode, setOverviewMode] = useState<boolean>(activeScopedPackets.length === 0);
   const [focusZone, setFocusZone] = useState<ZoneId | null>(null);
   // Deception coverage keyed by device IP - drives the green/red ring overlay.
   const [coverageByIp, setCoverageByIp] = useState<Map<string, NodeDeception>>(new Map());
@@ -266,7 +287,7 @@ const NetworkTopology: React.FC<NetworkTopologyProps> = ({ embedded = false, rel
   // derived Purdue levels, with the observed flows as edges) rather than the
   // cumulative plant inventory in which a small pcap is invisible.
   const scopedRaw = useMemo<TopologyRawData | null>(() => {
-    const pkts = scopedPackets ?? [];
+    const pkts = activeScopedPackets;
     if (pkts.length === 0) return null;
 
     const assetsByIp = new Map<string, BackendAsset>();
@@ -321,7 +342,8 @@ const NetworkTopology: React.FC<NetworkTopologyProps> = ({ embedded = false, rel
       isDemo: false,
       generatedAt: new Date().toISOString(),
     };
-  }, [scopedPackets]);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [embedded, scopedPackets, scopeMode, localCapture]);
   const scopedActive = scopedRaw !== null;
 
   // --- Data load ------------------------------------------------------------
@@ -354,8 +376,11 @@ const NetworkTopology: React.FC<NetworkTopologyProps> = ({ embedded = false, rel
   };
 
   useEffect(() => {
-    // Scoped mode draws entirely from the pcap packets prop - no global fetch.
-    if (scopedActive) { setLoading(false); return; }
+    // The embedded card in scoped mode draws entirely from the pcap packets
+    // prop - no global fetch. The standalone page always fetches the global
+    // inventory (even when it opens in capture scope) so the scope toggle back
+    // to "all assets" is instant.
+    if (embedded && scopedActive) { setLoading(false); return; }
     loadGraph();
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
@@ -365,7 +390,7 @@ const NetworkTopology: React.FC<NetworkTopologyProps> = ({ embedded = false, rel
   const didMountReload = useRef(false);
   useEffect(() => {
     if (!didMountReload.current) { didMountReload.current = true; return; }
-    if (scopedActive) return; // scoped graph recomputes from the packets prop
+    if (embedded && scopedActive) return; // scoped graph recomputes from props
     loadGraph();
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [reloadToken]);
@@ -411,7 +436,9 @@ const NetworkTopology: React.FC<NetworkTopologyProps> = ({ embedded = false, rel
   const graph = useMemo<TopologyGraph | null>(() => {
     const rawData = effectiveRaw;
     if (!rawData) return null;
-    const w = timeWindow;
+    // Scoped (pcap) mode shows all of the capture's flows regardless of the
+    // global timeline - the capture's timestamps need not overlap "now".
+    const w = scopedActive ? null : timeWindow;
     const filteredAnomalies: Anomaly[] = w
       ? rawData.anomalies.filter((a) => {
           const t = a.detectedAt ? new Date(a.detectedAt).getTime() : NaN;
@@ -441,7 +468,7 @@ const NetworkTopology: React.FC<NetworkTopologyProps> = ({ embedded = false, rel
           }
         : undefined,
     });
-  }, [effectiveRaw, timeWindow, baselineEnd, fullRange]);
+  }, [effectiveRaw, scopedActive, timeWindow, baselineEnd, fullRange]);
 
   // --- Filtered graph view --------------------------------------------------
   const filteredGraph = useMemo<TopologyGraph | null>(() => {
@@ -1044,7 +1071,7 @@ const NetworkTopology: React.FC<NetworkTopologyProps> = ({ embedded = false, rel
         </div>
 
         {/* Live-data summary banner. */}
-        {graph && !loading && (
+        {graph && !loading && !scopedActive && (
           <div className="rounded-lg border px-4 py-2 flex items-center gap-3 text-sm bg-emerald-50 border-emerald-300 text-emerald-900">
             <span className="inline-flex items-center gap-1.5 px-2 py-0.5 rounded-full text-xs font-bold bg-emerald-600 text-white">
               <span className="w-1.5 h-1.5 rounded-full bg-white animate-pulse" />
@@ -1054,6 +1081,18 @@ const NetworkTopology: React.FC<NetworkTopologyProps> = ({ embedded = false, rel
               {rawData?.diagnostics
                 ? `Showing live data from your backend: ${rawData.diagnostics.assetCount} asset(s), ${rawData.diagnostics.anomalyCount} anomaly record(s), ${rawData.diagnostics.observedConnectionCount} DPI pair(s).`
                 : 'Showing live data from your backend.'}
+            </span>
+          </div>
+        )}
+
+        {/* Capture-scope banner: this view is pinned to the last analyzed pcap. */}
+        {graph && scopedActive && (
+          <div className="rounded-lg border px-4 py-2 flex items-center gap-3 text-sm bg-violet-50 border-violet-300 text-violet-900">
+            <span className="inline-flex items-center gap-1.5 px-2 py-0.5 rounded-full text-xs font-bold bg-violet-600 text-white">
+              CAPTURE
+            </span>
+            <span>
+              Scoped to the latest analyzed pcap: {graph.stats.assetCount} device(s) placed at their protocol-derived Purdue level. Switch to <strong>All assets</strong> for the full inventory.
             </span>
           </div>
         )}
@@ -1121,6 +1160,33 @@ const NetworkTopology: React.FC<NetworkTopologyProps> = ({ embedded = false, rel
 
         {/* Filter bar */}
         <div className="bg-white rounded-lg shadow-sm border border-gray-200 p-3 flex flex-wrap gap-4 items-center">
+          {/* Scope: whole plant inventory vs just the latest analyzed pcap.
+              Only offered when a capture is available in this browser. */}
+          {localCapture.length > 0 && (
+            <div className="flex items-center gap-1 bg-gray-100 rounded-md p-0.5" title="Switch between the full asset inventory and only the devices/flows from the last analyzed pcap">
+              <button
+                onClick={() => { setScopeMode('all'); setOverviewMode(true); setFocusZone(null); setSelected(null); }}
+                className={`px-3 py-1 text-xs rounded-md font-medium ${
+                  scopeMode === 'all'
+                    ? 'bg-white shadow-sm text-fuchsia-600'
+                    : 'text-gray-600 hover:text-gray-900'
+                }`}
+              >
+                All assets
+              </button>
+              <button
+                onClick={() => { setScopeMode('capture'); setOverviewMode(false); setFocusZone(null); setSelected(null); }}
+                className={`px-3 py-1 text-xs rounded-md font-medium ${
+                  scopeMode === 'capture'
+                    ? 'bg-white shadow-sm text-fuchsia-600'
+                    : 'text-gray-600 hover:text-gray-900'
+                }`}
+              >
+                Latest capture
+              </button>
+            </div>
+          )}
+
           {/* Overview vs Detailed - Dragos/Claroty-style progressive disclosure */}
           <div className="flex items-center gap-1 bg-gray-100 rounded-md p-0.5">
             <button
@@ -1337,8 +1403,10 @@ const NetworkTopology: React.FC<NetworkTopologyProps> = ({ embedded = false, rel
           />
         </div>
 
-        {/* Timeline scrubber - replay / live / draggable time window */}
-        {rawData && timeWindow && baselineEnd !== null && (
+        {/* Timeline scrubber - replay / live / draggable time window. Hidden in
+            capture scope: it models the global event timeline, not a single
+            pcap, and the scoped graph deliberately ignores it. */}
+        {!scopedActive && rawData && timeWindow && baselineEnd !== null && (
           <NetworkTopologyTimeline
             anomalies={rawData.anomalies}
             fullRange={fullRange}
