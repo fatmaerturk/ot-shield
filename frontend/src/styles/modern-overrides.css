@@ -408,3 +408,66 @@ table tbody tr:hover { background-color: #1C1230 !important; }
 .spinner { border-color: #342348; border-top-color: var(--ots-magenta); }
 .modal-content { background-color: var(--ots-surface) !important; color: var(--ots-text); }
 .progress-bar { background-color: #241634; }
+
+/* ----------------------------------------------------------------
+   Pale gradient surfaces -> dark, semantic-tinted.
+   Tailwind builds gradients from --tw-gradient-from / -to / -stops.
+   The soft "-50/-100" stops used as card backgrounds stay light and
+   swallow the (now light) text, so remap those stops to dark tints
+   that still carry each family's meaning (brand / danger / success /
+   warning / info / neutral). Loaded after Tailwind => wins; !important
+   guards against layer ordering.
+-----------------------------------------------------------------*/
+/* FROM stops (also reset the implicit transparent TO to match) */
+.from-violet-50, .from-violet-100,
+.from-fuchsia-50, .from-pink-50, .from-purple-50 {
+  --tw-gradient-from: #17102A var(--tw-gradient-from-position) !important;
+  --tw-gradient-to: rgb(23 16 42 / 0) var(--tw-gradient-to-position) !important;
+}
+.from-rose-50 {
+  --tw-gradient-from: #230F16 var(--tw-gradient-from-position) !important;
+  --tw-gradient-to: rgb(35 15 22 / 0) var(--tw-gradient-to-position) !important;
+}
+.from-emerald-50, .from-green-50 {
+  --tw-gradient-from: #0B1A15 var(--tw-gradient-from-position) !important;
+  --tw-gradient-to: rgb(11 26 21 / 0) var(--tw-gradient-to-position) !important;
+}
+.from-amber-50, .from-orange-50 {
+  --tw-gradient-from: #221605 var(--tw-gradient-from-position) !important;
+  --tw-gradient-to: rgb(34 22 5 / 0) var(--tw-gradient-to-position) !important;
+}
+.from-blue-50, .from-sky-50 {
+  --tw-gradient-from: #0C1526 var(--tw-gradient-from-position) !important;
+  --tw-gradient-to: rgb(12 21 38 / 0) var(--tw-gradient-to-position) !important;
+}
+.from-slate-50 {
+  --tw-gradient-from: #140E22 var(--tw-gradient-from-position) !important;
+  --tw-gradient-to: rgb(20 14 34 / 0) var(--tw-gradient-to-position) !important;
+}
+
+/* TO stops (incl. /opacity variants) */
+.to-fuchsia-50, .to-fuchsia-100, .to-fuchsia-50\/30,
+.to-pink-50, .to-purple-50,
+.to-violet-50, .to-violet-100, .to-violet-50\/50, .to-violet-50\/30 {
+  --tw-gradient-to: #1E1236 var(--tw-gradient-to-position) !important;
+}
+.to-rose-50, .to-rose-50\/40, .to-red-50 {
+  --tw-gradient-to: #2B0F18 var(--tw-gradient-to-position) !important;
+}
+.to-emerald-50, .to-teal-50, .to-cyan-50 {
+  --tw-gradient-to: #0D211A var(--tw-gradient-to-position) !important;
+}
+.to-amber-50, .to-orange-50 {
+  --tw-gradient-to: #2A1A08 var(--tw-gradient-to-position) !important;
+}
+.to-slate-50, .to-slate-100 {
+  --tw-gradient-to: #1A1030 var(--tw-gradient-to-position) !important;
+}
+
+/* VIA stops */
+.via-fuchsia-50 {
+  --tw-gradient-stops: var(--tw-gradient-from), #1A1030 var(--tw-gradient-via-position, 50%), var(--tw-gradient-to) !important;
+}
+.via-orange-50 {
+  --tw-gradient-stops: var(--tw-gradient-from), #2A1A08 var(--tw-gradient-via-position, 50%), var(--tw-gradient-to) !important;
+}
