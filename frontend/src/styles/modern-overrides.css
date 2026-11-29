@@ -365,6 +365,15 @@ body {
 .bg-gray-200, .bg-slate-200 { background-color: #241634 !important; }
 .hover\:bg-gray-50:hover, .hover\:bg-slate-50:hover { background-color: #1C1230 !important; }
 .hover\:bg-gray-100:hover, .hover\:bg-slate-100:hover { background-color: #241634 !important; }
+/* Zebra striping: Tailwind's even:/odd: variants compile to a different
+   class+selector (e.g. .even\:bg-gray-50:nth-child(even)) that the plain
+   .bg-* rules above never match, so striped table rows kept their near-white
+   #F9FAFB and rendered light text on a light band. Map the variants to a
+   subtle raised dark stripe so striped tables stay legible on the dark theme. */
+.even\:bg-gray-50:nth-child(even), .even\:bg-slate-50:nth-child(even),
+.odd\:bg-gray-50:nth-child(odd),  .odd\:bg-slate-50:nth-child(odd)  { background-color: var(--ots-surface-2) !important; }
+.even\:bg-white:nth-child(even),  .odd\:bg-white:nth-child(odd)     { background-color: var(--ots-surface) !important; }
+.even\:bg-gray-100:nth-child(even), .odd\:bg-gray-100:nth-child(odd) { background-color: #241634 !important; }
 
 /* --- Text ramp --- */
 .text-gray-900, .text-slate-900, .text-gray-800, .text-slate-800 { color: var(--ots-text) !important; }

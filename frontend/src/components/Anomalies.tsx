@@ -1103,7 +1103,7 @@ const Anomalies: React.FC = () => {
                           <>
                             <button
                               onClick={() => handleAnomalyStatusChange(anomaly.id, 'acknowledge')}
-                              className={`px-2.5 py-1 text-[11px] font-semibold text-white rounded-md bg-gradient-to-r ${theme.gradients.kpiA} hover:shadow-md transition`}
+                              className="px-2.5 py-1 text-[11px] font-semibold text-violet-700 bg-violet-50 ring-1 ring-violet-200 rounded-md hover:bg-violet-100 transition"
                             >
                               Acknowledge
                             </button>
