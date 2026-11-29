@@ -401,7 +401,9 @@ a:hover { color: #F472B6; }
 
 /* --- Inputs --- */
 input[type="text"], input[type="email"], input[type="password"], input[type="number"],
-input[type="search"], select, textarea {
+input[type="search"], input[type="tel"], input[type="url"], input[type="date"],
+input[type="datetime-local"], input[type="month"], input[type="time"],
+input:not([type]), select, textarea {
   background-color: #120A1E !important;
   border-color: var(--ots-border-2) !important;
   color: var(--ots-text) !important;
