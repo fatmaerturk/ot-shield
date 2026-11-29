@@ -910,7 +910,7 @@ const ExecutiveDashboard: React.FC = () => {
             </div>
             <div className="space-y-4">
               {complianceStatus.map((c) => (
-                <div key={c.name} className="p-3 rounded-xl bg-slate-50/60 ring-1 ring-slate-200/50">
+                <div key={c.name} className="p-4 rounded-xl bg-gradient-to-r from-slate-50 to-violet-50/30 ring-1 ring-slate-200/50">
                   <div className="flex justify-between items-center mb-2">
                     <span className="text-sm font-semibold text-slate-800">{c.name}</span>
                     {c.value == null ? (
