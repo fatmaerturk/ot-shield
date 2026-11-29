@@ -526,6 +526,12 @@ table tbody tr:hover { background-color: #1C1230 !important; }
 .text-emerald-600, .text-emerald-700, .text-emerald-800,
 .text-green-600, .text-green-700, .text-green-800,
 .text-teal-600, .text-teal-700, .text-teal-800 { color: #6EE7B7 !important; }
+/* info (sky / indigo / cyan) text - dark indigo/sky is unreadable on the dark
+   info tint (e.g. device-type badges like "Generic Device", "Modbus Unit 1").
+   Lighten to blue-300. text-blue-* is intentionally mapped to magenta above. */
+.text-sky-600, .text-sky-700, .text-sky-800,
+.text-indigo-600, .text-indigo-700, .text-indigo-800,
+.text-cyan-600, .text-cyan-700, .text-cyan-800 { color: #93C5FD !important; }
 
 /* --- Colored rings / borders darkened --- */
 .ring-violet-100, .ring-violet-200, .ring-fuchsia-100, .ring-fuchsia-200,
@@ -537,5 +543,6 @@ table tbody tr:hover { background-color: #1C1230 !important; }
 .border-amber-100, .border-orange-100 { --tw-ring-color: #4A3310 !important; border-color: #4A3310 !important; }
 .ring-emerald-100, .ring-emerald-200, .ring-green-100, .ring-teal-100,
 .border-emerald-100, .border-green-100 { --tw-ring-color: #164034 !important; border-color: #164034 !important; }
-.ring-sky-100, .ring-sky-200, .ring-blue-100, .ring-indigo-100,
-.border-sky-100, .border-blue-100 { --tw-ring-color: #1C3350 !important; border-color: #1C3350 !important; }
+.ring-sky-100, .ring-sky-200, .ring-blue-100, .ring-blue-200,
+.ring-indigo-100, .ring-indigo-200, .ring-cyan-100, .ring-cyan-200,
+.border-sky-100, .border-blue-100, .border-indigo-100 { --tw-ring-color: #1C3350 !important; border-color: #1C3350 !important; }
