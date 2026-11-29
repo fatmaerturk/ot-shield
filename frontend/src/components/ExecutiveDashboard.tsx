@@ -1264,18 +1264,6 @@ const ExecutiveDashboard: React.FC = () => {
             </div>
           </div>
         </motion.div>
-
-
-        {/* ====== FOOTER ====== */}
-        <motion.div variants={item} className="flex flex-col sm:flex-row items-center justify-between gap-2 pt-4 border-t border-slate-200/70">
-          <div className="flex items-center gap-2 text-xs text-slate-500">
-            <Icon.Shield className="w-4 h-4 text-violet-500" />
-            Executive Overview · OTShield Platform
-          </div>
-          <p className="text-xs text-slate-400">
-            Confidential · Board &amp; Risk Committee distribution &nbsp;•&nbsp; Live · auto-refresh 60s
-          </p>
-        </motion.div>
     </motion.div>
   );
 };

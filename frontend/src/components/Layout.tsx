@@ -29,7 +29,7 @@ const Layout: React.FC<LayoutProps> = ({ children, user }) => {
       <main className="relative pt-16">
         <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-8">{children}</div>
       </main>
-      <footer className="relative mt-12 border-t border-violet-200/40 bg-white/40 backdrop-blur-sm">
+      <footer className="relative mt-12 border-t border-violet-500/15 bg-[#0A0711]/70 backdrop-blur-sm">
         <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-5 flex flex-col sm:flex-row items-center justify-between gap-2 text-xs">
           <div className="flex items-center gap-2 text-slate-500">
             <span className="w-6 h-6 rounded-md bg-gradient-to-br from-violet-500 to-pink-500 flex items-center justify-center">
