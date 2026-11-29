@@ -2498,23 +2498,14 @@ const Dashboard: React.FC = () => {
         {activeTab === 'analysis' && (
           <div className="space-y-4">
             {/* Network Topology, zone-aware embedded view.
-                Replaces the old pcap-only Network Map. The full /topology
-                page is still available via "Open full view →". */}
-            <Panel
-              title="Network Topology"
-              subtitle="Purdue-aware view of captured endpoints and flows"
-              icon={<Icon.Network className="w-5 h-5" />}
-              actions={
-                <button
-                  onClick={() => navigate('/network-topology')}
-                  className="text-xs font-semibold text-violet-600 hover:text-violet-800"
-                >
-                  Open full view →
-                </button>
-              }
-            >
+                Replaces the old pcap-only Network Map. The embedded component
+                renders its own header (title, subtitle, LIVE badge and an
+                "Open full view →" shortcut), so this is a bare card shell - a
+                header-bearing Panel here would duplicate that header. The full
+                /network-topology page stays reachable via the inner shortcut. */}
+            <div className="bg-white rounded-2xl ring-1 ring-slate-200/70 shadow-sm overflow-hidden">
               <NetworkTopology embedded />
-            </Panel>
+            </div>
             {/* PCAP Packet Table (Panel-wrapped, design-system aligned) */}
             <Panel
               title="PCAP Packets"
