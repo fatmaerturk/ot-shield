@@ -13,6 +13,8 @@ import com.safetech.otshield.service.dpi.EtherNetIpDissector;
 import com.safetech.otshield.service.dpi.MqttDissector;
 import com.safetech.otshield.service.dpi.OpcUaDissector;
 import com.safetech.otshield.service.dpi.BacnetDissector;
+import com.safetech.otshield.service.dpi.GooseDissector;
+import com.safetech.otshield.service.dpi.MmsDissector;
 import com.safetech.otshield.service.dpi.rules.DpiAnomalyRuleEngine;
 import com.safetech.otshield.websocket.LivePacketHandler;
 import com.fasterxml.jackson.databind.ObjectMapper;
@@ -800,6 +802,45 @@ public class PcapAnalysisService {
             return arpInfo;
         }
 
+        // IEC 61850 GOOSE rides directly on Ethernet (EtherType 0x88B8), not IP,
+        // so it is handled here (like ARP) before the IP check. GOOSE has no IP
+        // addresses - use the source/destination MACs as the endpoint identity.
+        EthernetPacket gooseEth = packet.get(EthernetPacket.class);
+        if (gooseEth != null && gooseEth.getHeader().getType().value() == (short) 0x88B8
+                && gooseEth.getPayload() != null) {
+            byte[] raw = gooseEth.getPayload().getRawData();
+            PacketInfo gooseInfo = new PacketInfo();
+            String goSrcMac = gooseEth.getHeader().getSrcAddr().toString().toUpperCase();
+            String goDstMac = gooseEth.getHeader().getDstAddr().toString().toUpperCase();
+            String summary = GooseDissector.dissect(raw, gooseInfo);
+            if (summary == null) return null;   // not a GOOSE PDU - drop (L2, no IP)
+            gooseInfo.setSourceIp(goSrcMac);
+            gooseInfo.setDestinationIp(goDstMac);
+            gooseInfo.setSourcePort(0);
+            gooseInfo.setDestinationPort(0);
+            gooseInfo.setProtocol("GOOSE");
+            gooseInfo.setTimestamp(pcapTimestamp != null ? pcapTimestamp.toLocalDateTime() : LocalDateTime.now());
+            gooseInfo.setPacketLength(packet.length());
+            gooseInfo.setPayloadInfo(summary);
+            gooseInfo.setFlags("-");
+            gooseInfo.setSequenceNumber(0);
+            gooseInfo.setAcknowledgmentNumber(0);
+            gooseInfo.setWindowSize(0);
+            gooseInfo.setPacketType("GOOSE");
+            gooseInfo.setSourceMac(goSrcMac);
+            gooseInfo.setDestinationMac(goDstMac);
+            gooseInfo.setPacketSummary(summary);
+            // GOOSE lives at the substation process/control bus (Purdue L1).
+            gooseInfo.setSourceLevel("Level 1");
+            gooseInfo.setDestinationLevel("Level 1");
+            gooseInfo.setCommunicationType("OT/ICS (GOOSE)");
+            gooseInfo.setSourceManufacturer("Unknown");
+            gooseInfo.setDestinationManufacturer("Unknown");
+            gooseInfo.setSourceModel("IEC 61850 IED");
+            gooseInfo.setDestinationModel("IEC 61850 IED");
+            return gooseInfo;
+        }
+
         IpPacket ipPacket = packet.get(IpPacket.class);
         if (ipPacket == null) return null; // Not an IP packet
 
@@ -1222,6 +1263,17 @@ public class PcapAnalysisService {
                         String s7Model = "Siemens S7 PLC";
                         if (srcPort == 102) srcModel = s7Model;
                         if (dstPort == 102) dstModel = s7Model;
+                    } else {
+                        // Port 102 is shared by S7comm and IEC 61850 MMS. When the
+                        // S7 dissector declines, try MMS (ISO-on-TCP, BER PDU).
+                        String mmsSummary = MmsDissector.dissect(raw, srcPort, dstPort, packetInfo);
+                        if (mmsSummary != null) {
+                            packetInfo.setProtocol("MMS");
+                            packetInfo.setPayloadInfo(mmsSummary);
+                            String mmsModel = "IEC 61850 IED";
+                            if (srcPort == 102) srcModel = mmsModel;
+                            if (dstPort == 102) dstModel = mmsModel;
+                        }
                     }
                 }
                 // IEC 60870-5-104 on port 2404 - full DPI dissection

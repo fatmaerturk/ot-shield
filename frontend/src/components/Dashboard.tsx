@@ -3264,6 +3264,8 @@ const ProtocolBadge: React.FC<{ protocol: string }> = ({ protocol }) => {
     p === 'PROFINET' ? 'bg-blue-100 text-blue-800 ring-blue-200' :
     p === 'BACNET' ? 'bg-rose-100 text-rose-800 ring-rose-200' :
     p === 'MQTT' ? 'bg-teal-100 text-teal-800 ring-teal-200' :
+    p === 'MMS' || p === 'IEC61850-MMS' ? 'bg-sky-100 text-sky-800 ring-sky-200' :
+    p === 'GOOSE' ? 'bg-lime-100 text-lime-800 ring-lime-200' :
     p === 'TCP' ? 'bg-slate-100 text-slate-700 ring-slate-200' :
     p === 'UDP' ? 'bg-slate-100 text-slate-600 ring-slate-200' :
     p === 'HTTP' || p === 'HTTPS' ? 'bg-sky-100 text-sky-800 ring-sky-200' :

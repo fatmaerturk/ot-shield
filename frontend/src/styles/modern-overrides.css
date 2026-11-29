@@ -525,6 +525,7 @@ table tbody tr:hover { background-color: #1C1230 !important; }
 .text-yellow-600, .text-yellow-700, .text-yellow-800 { color: #FBBF4D !important; }
 .text-emerald-600, .text-emerald-700, .text-emerald-800,
 .text-green-600, .text-green-700, .text-green-800,
+.text-lime-600, .text-lime-700, .text-lime-800,
 .text-teal-600, .text-teal-700, .text-teal-800 { color: #6EE7B7 !important; }
 /* info (sky / indigo / cyan) text - dark indigo/sky is unreadable on the dark
    info tint (e.g. device-type badges like "Generic Device", "Modbus Unit 1").
@@ -542,6 +543,7 @@ table tbody tr:hover { background-color: #1C1230 !important; }
 .ring-amber-100, .ring-amber-200, .ring-orange-100, .ring-yellow-100,
 .border-amber-100, .border-orange-100 { --tw-ring-color: #4A3310 !important; border-color: #4A3310 !important; }
 .ring-emerald-100, .ring-emerald-200, .ring-green-100, .ring-teal-100,
+.ring-lime-100, .ring-lime-200,
 .border-emerald-100, .border-green-100 { --tw-ring-color: #164034 !important; border-color: #164034 !important; }
 .ring-sky-100, .ring-sky-200, .ring-blue-100, .ring-blue-200,
 .ring-indigo-100, .ring-indigo-200, .ring-cyan-100, .ring-cyan-200,

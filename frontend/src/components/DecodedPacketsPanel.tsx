@@ -41,6 +41,8 @@ const protoColor: Record<string, string> = {
   OPCUA: 'bg-fuchsia-50 text-fuchsia-700 ring-fuchsia-200',
   MQTT: 'bg-teal-50 text-teal-700 ring-teal-200',
   BACNET: 'bg-rose-50 text-rose-700 ring-rose-200',
+  MMS: 'bg-sky-50 text-sky-700 ring-sky-200',
+  GOOSE: 'bg-lime-50 text-lime-700 ring-lime-200',
 };
 const protoChip = (p?: string) => protoColor[(p || '').toUpperCase()] || 'bg-slate-100 text-slate-600 ring-slate-200';
 
