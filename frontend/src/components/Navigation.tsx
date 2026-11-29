@@ -552,7 +552,7 @@ const Navigation: React.FC<NavigationProps> = ({ user }) => {
                 }}
                 className={`px-3 py-1 rounded-full text-[11px] font-semibold transition ${
                   mode === 'SOC'
-                    ? 'bg-gradient-to-r from-sky-500 to-violet-500 text-white shadow-lg shadow-violet-500/30'
+                    ? 'bg-gradient-to-r from-pink-500 to-fuchsia-500 text-white shadow-lg shadow-fuchsia-500/30'
                     : 'text-violet-100 hover:text-white'
                 }`}
                 title="Full OTShield SOC: alerts, cases, decoys, compliance"
@@ -564,7 +564,7 @@ const Navigation: React.FC<NavigationProps> = ({ user }) => {
             {user && (
               <>
                 <div className="hidden sm:flex items-center gap-2 px-3 py-1.5 rounded-full bg-white/10 ring-1 ring-white/15">
-                  <div className="w-6 h-6 rounded-full bg-gradient-to-br from-pink-400 to-violet-400 flex items-center justify-center text-[10px] font-bold text-white">
+                  <div className="w-6 h-6 rounded-full bg-gradient-to-br from-fuchsia-500 to-violet-600 flex items-center justify-center text-[10px] font-bold text-white ring-1 ring-white/20">
                     {user.username?.slice(0, 1).toUpperCase()}
                   </div>
                   <span className="text-xs font-medium text-violet-50">{user.username}</span>
