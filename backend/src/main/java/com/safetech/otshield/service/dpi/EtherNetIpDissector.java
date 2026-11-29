@@ -163,9 +163,81 @@ public final class EtherNetIpDissector {
             }
         } else {
             summary.append(" · ").append(cipServiceName(service));
+            // Request: decode the EPATH - the symbolic tag name (Logix) or the
+            // class/instance/attribute the service targets.
+            if (off + 2 <= p.length) {
+                int pathSizeWords = p[off + 1] & 0xFF;
+                int pathStart = off + 2;
+                int pathEnd = Math.min(p.length, pathStart + pathSizeWords * 2);
+                parseEpath(p, pathStart, pathEnd, info, summary);
+            }
         }
         info.putDpiField("is_exception", String.valueOf(isException));
         return true;
+    }
+
+    /**
+     * Decode a CIP EPATH (request path): the ANSI Extended Symbol segment gives
+     * the Logix tag name; logical segments give class / instance / attribute.
+     */
+    private static void parseEpath(byte[] p, int start, int end, PacketInfo info, StringBuilder summary) {
+        int i = start;
+        int guard = 0;
+        Integer cls = null, inst = null, attr = null;
+        String tag = null;
+        while (i < end && guard++ < 16) {
+            int seg = p[i] & 0xFF;
+            if (seg == 0x91) {                 // ANSI Extended Symbol Segment (tag name)
+                if (i + 2 > end) break;
+                int nameLen = p[i + 1] & 0xFF;
+                int nameStart = i + 2;
+                if (nameStart + nameLen > end) break;
+                tag = new String(p, nameStart, Math.min(nameLen, 128), java.nio.charset.StandardCharsets.US_ASCII);
+                int padded = nameLen + (nameLen & 1);   // names are word-aligned
+                i = nameStart + padded;
+            } else if (seg == 0x20) {          // 8-bit class
+                if (i + 2 > end) break; cls = p[i + 1] & 0xFF; i += 2;
+            } else if (seg == 0x21) {          // 16-bit class
+                if (i + 4 > end) break; cls = (p[i + 2] & 0xFF) | ((p[i + 3] & 0xFF) << 8); i += 4;
+            } else if (seg == 0x24) {          // 8-bit instance
+                if (i + 2 > end) break; inst = p[i + 1] & 0xFF; i += 2;
+            } else if (seg == 0x25) {          // 16-bit instance
+                if (i + 4 > end) break; inst = (p[i + 2] & 0xFF) | ((p[i + 3] & 0xFF) << 8); i += 4;
+            } else if (seg == 0x30) {          // 8-bit attribute
+                if (i + 2 > end) break; attr = p[i + 1] & 0xFF; i += 2;
+            } else if (seg == 0x31) {          // 16-bit attribute
+                if (i + 4 > end) break; attr = (p[i + 2] & 0xFF) | ((p[i + 3] & 0xFF) << 8); i += 4;
+            } else {
+                break;                          // unknown segment - stop (no guessing)
+            }
+        }
+        if (tag != null) {
+            info.putDpiField("cip_tag", tag);
+            summary.append(" · tag=").append(tag);
+        }
+        if (cls != null) {
+            info.putDpiField("cip_class", String.format("0x%02X", cls));
+            info.putDpiField("cip_class_name", cipClassName(cls));
+            summary.append(" · class=").append(cipClassName(cls));
+        }
+        if (inst != null) info.putDpiField("cip_instance", String.valueOf(inst));
+        if (attr != null) info.putDpiField("cip_attribute", String.valueOf(attr));
+    }
+
+    private static String cipClassName(int cls) {
+        switch (cls) {
+            case 0x01: return "Identity";
+            case 0x02: return "Message Router";
+            case 0x04: return "Assembly";
+            case 0x06: return "Connection Manager";
+            case 0x28: return "Motor Data";
+            case 0x29: return "Control Supervisor";
+            case 0x2A: return "AC/DC Drive";
+            case 0x6B: return "Logix Symbol";
+            case 0x72: return "Message";
+            case 0xAC: return "Logix Program";
+            default:   return String.format("Class 0x%02X", cls);
+        }
     }
 
     private static boolean isWriteService(int svc) {

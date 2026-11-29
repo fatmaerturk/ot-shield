@@ -125,8 +125,51 @@ public final class Dnp3Dissector {
         }
         info.putDpiField("is_exception", String.valueOf(isException));
 
+        // Decode the first object header (group / variation / qualifier) so the
+        // UI shows WHICH data points or control blocks the request touched -
+        // e.g. g12v1 (Binary Output Command / CROB) on an OPERATE is a control
+        // write, g60v1 (Class 0 data) on a READ is a poll. Object bytes sit in
+        // the first user-data block, so stay within offset 25 to avoid the
+        // per-block CRC.
+        int objOff = DL_HEADER_LEN + (isResponse ? 5 : 3);
+        if (objOff + 3 <= payload.length && objOff + 3 <= DL_HEADER_LEN + 16) {
+            int group = payload[objOff] & 0xFF;
+            int variation = payload[objOff + 1] & 0xFF;
+            int qualifier = payload[objOff + 2] & 0xFF;
+            info.putDpiField("dnp3_group", String.valueOf(group));
+            info.putDpiField("dnp3_variation", String.valueOf(variation));
+            info.putDpiField("dnp3_qualifier", String.format("0x%02X", qualifier));
+            String objName = objectName(group);
+            info.putDpiField("dnp3_object", String.format("g%dv%d (%s)", group, variation, objName));
+            summary.append(" · g").append(group).append('v').append(variation)
+                   .append(' ').append(objName);
+        }
+
         summary.append(" · ").append(src).append("→").append(dest);
         return summary.toString();
+    }
+
+    private static String objectName(int group) {
+        switch (group) {
+            case 1:   return "Binary Input";
+            case 2:   return "Binary Input Event";
+            case 3:   return "Double-bit Binary Input";
+            case 10:  return "Binary Output Status";
+            case 12:  return "Binary Output Command (CROB)";
+            case 20:  return "Counter";
+            case 21:  return "Frozen Counter";
+            case 22:  return "Counter Event";
+            case 30:  return "Analog Input";
+            case 32:  return "Analog Input Event";
+            case 40:  return "Analog Output Status";
+            case 41:  return "Analog Output Command";
+            case 50:  return "Time and Date";
+            case 60:  return "Class Data";
+            case 70:  return "File Control";
+            case 80:  return "Internal Indications";
+            case 110: return "Octet String";
+            default:  return "Group " + group;
+        }
     }
 
     // --- Helpers -----------------------------------------------------------
