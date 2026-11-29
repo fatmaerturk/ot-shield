@@ -564,7 +564,21 @@ const Dashboard: React.FC = () => {
             if (s.newAnomalies) msg += ` ${s.newAnomalies} anomaly(ies) raised.`;
             msg += ' Full parsed traffic is in the Network Topology / DPI views.';
             setTotalPacketCount(totalDone);
-            setPacketInfos([]);   // the dashboard table isn't streamed; DPI views hold it
+            // Pull the parsed preview sample so the dashboard cards (protocol mix,
+            // top talkers, top ports, Purdue flow), the KPI row and the PCAP table
+            // populate - the same packets the old synchronous upload returned
+            // inline. A failure here is non-fatal: the DPI / topology views still
+            // hold the full traffic, so fall back to empty cards.
+            try {
+              const resultRes = await api.get<PacketInfo[]>(
+                `/api/upload/pcap/result/${jobId}`,
+                { timeout: 60000 }
+              );
+              setPacketInfos(Array.isArray(resultRes.data) ? resultRes.data : []);
+            } catch (resultErr) {
+              console.warn('Could not load parsed sample for dashboard cards:', resultErr);
+              setPacketInfos([]);
+            }
             setIOAs([]);
             setUploadStatus(msg);
             setUploadCompleted(true);

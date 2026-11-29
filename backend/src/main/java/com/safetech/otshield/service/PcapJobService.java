@@ -46,6 +46,11 @@ public class PcapJobService {
         public volatile int newAnomalies = 0;
         public volatile String error;              // set only on ERROR
         public volatile long finishedAt = 0;
+        // The UI preview sample (≤SAMPLE_MAX packets) this parse produced. Kept so
+        // the dashboard cards/KPIs/table can populate once DONE - the same data the
+        // legacy synchronous upload returned inline. Fetched once, then released to
+        // keep the in-memory job registry from retaining thousands of packets.
+        public volatile java.util.List<com.safetech.otshield.model.PacketInfo> sample;
 
         Job(String jobId, String filename) {
             this.jobId = jobId;

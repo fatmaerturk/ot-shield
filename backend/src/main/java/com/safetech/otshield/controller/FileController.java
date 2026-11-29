@@ -167,6 +167,11 @@ public class FileController {
                     job.newAssets = newAssets;
                     job.newAnomalies = newAnomalies;
                     job.pcapSessionId = analysis.getPcapSessionId();
+                    // Keep the parsed preview sample so the dashboard (protocol mix,
+                    // top talkers, top ports, Purdue flow, KPIs, PCAP table) can
+                    // populate once the UI sees DONE. Pulled once via
+                    // /upload/pcap/result/{jobId}; the full traffic stays in DPI.
+                    job.sample = analysis.getSample();
                     job.finishedAt = System.currentTimeMillis();
                     job.state = PcapJobService.State.DONE;
                     logger.info("PCAP job {} DONE: {} packets, {} new assets from {}",
@@ -233,5 +238,25 @@ public class FileController {
         s.put("finishedAt", job.finishedAt);
         if (job.error != null) s.put("error", job.error);
         return ResponseEntity.ok(s);
+    }
+
+    /**
+     * The parsed preview sample (≤5000 packets) for a finished upload. The UI
+     * calls this once after it sees {@code state == DONE} so the dashboard
+     * cards/KPIs/PCAP table populate - the same packets the old synchronous
+     * upload returned inline. The sample is released after the first read to keep
+     * the in-memory job registry small; the full parsed traffic lives in the DPI
+     * / Network Topology views regardless. Returns an empty list (not 404) once
+     * consumed or if the parse produced no preview rows.
+     */
+    @GetMapping("/upload/pcap/result/{jobId}")
+    public ResponseEntity<List<PacketInfo>> pcapJobResult(@PathVariable String jobId) {
+        PcapJobService.Job job = pcapJobService.get(jobId);
+        if (job == null) {
+            return ResponseEntity.status(HttpStatus.NOT_FOUND).build();
+        }
+        List<PacketInfo> sample = job.sample;
+        job.sample = null;   // one-shot: release the packets once delivered
+        return ResponseEntity.ok(sample != null ? sample : List.of());
     }
 }
