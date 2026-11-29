@@ -2552,7 +2552,7 @@ const Alerts: React.FC = () => {
               onClick={() => setActiveTab('analytics')}
               className={`px-4 py-2 text-sm font-medium rounded-t-lg transition-colors ${
                 activeTab === 'analytics'
-                  ? 'bg-gradient-to-r from-violet-600 to-fuchsia-600 text-white border-b-2 border-violet-400 shadow-sm shadow-violet-900/30'
+                  ? 'bg-violet-500/15 text-violet-100 border-b-2 border-violet-400 shadow-[inset_0_-2px_12px_-6px_rgba(168,85,247,0.6)]'
                   : 'bg-slate-100 text-slate-600 hover:bg-slate-200'
               }`}
             >
@@ -2562,7 +2562,7 @@ const Alerts: React.FC = () => {
               onClick={() => setActiveTab('correlation')}
               className={`px-4 py-2 text-sm font-medium rounded-t-lg transition-colors ${
                 activeTab === 'correlation'
-                  ? 'bg-gradient-to-r from-violet-600 to-fuchsia-600 text-white border-b-2 border-violet-400 shadow-sm shadow-violet-900/30'
+                  ? 'bg-violet-500/15 text-violet-100 border-b-2 border-violet-400 shadow-[inset_0_-2px_12px_-6px_rgba(168,85,247,0.6)]'
                   : 'bg-slate-100 text-slate-600 hover:bg-slate-200'
               }`}
             >
@@ -2572,7 +2572,7 @@ const Alerts: React.FC = () => {
               onClick={() => setActiveTab('enrichment')}
               className={`px-4 py-2 text-sm font-medium rounded-t-lg transition-colors ${
                 activeTab === 'enrichment'
-                  ? 'bg-gradient-to-r from-violet-600 to-fuchsia-600 text-white border-b-2 border-violet-400 shadow-sm shadow-violet-900/30'
+                  ? 'bg-violet-500/15 text-violet-100 border-b-2 border-violet-400 shadow-[inset_0_-2px_12px_-6px_rgba(168,85,247,0.6)]'
                   : 'bg-slate-100 text-slate-600 hover:bg-slate-200'
               }`}
             >
@@ -2582,7 +2582,7 @@ const Alerts: React.FC = () => {
               onClick={() => setActiveTab('hunting')}
               className={`px-4 py-2 text-sm font-medium rounded-t-lg transition-colors ${
                 activeTab === 'hunting'
-                  ? 'bg-gradient-to-r from-violet-600 to-fuchsia-600 text-white border-b-2 border-violet-400 shadow-sm shadow-violet-900/30'
+                  ? 'bg-violet-500/15 text-violet-100 border-b-2 border-violet-400 shadow-[inset_0_-2px_12px_-6px_rgba(168,85,247,0.6)]'
                   : 'bg-slate-100 text-slate-600 hover:bg-slate-200'
               }`}
             >
@@ -2592,7 +2592,7 @@ const Alerts: React.FC = () => {
               onClick={() => setActiveTab('incident')}
               className={`px-4 py-2 text-sm font-medium rounded-t-lg transition-colors ${
                 activeTab === 'incident'
-                  ? 'bg-gradient-to-r from-violet-600 to-fuchsia-600 text-white border-b-2 border-violet-400 shadow-sm shadow-violet-900/30'
+                  ? 'bg-violet-500/15 text-violet-100 border-b-2 border-violet-400 shadow-[inset_0_-2px_12px_-6px_rgba(168,85,247,0.6)]'
                   : 'bg-slate-100 text-slate-600 hover:bg-slate-200'
               }`}
             >
@@ -2602,7 +2602,7 @@ const Alerts: React.FC = () => {
               onClick={() => setActiveTab('responseTime')}
               className={`px-4 py-2 text-sm font-medium rounded-t-lg transition-colors ${
                 activeTab === 'responseTime'
-                  ? 'bg-gradient-to-r from-violet-600 to-fuchsia-600 text-white border-b-2 border-violet-400 shadow-sm shadow-violet-900/30'
+                  ? 'bg-violet-500/15 text-violet-100 border-b-2 border-violet-400 shadow-[inset_0_-2px_12px_-6px_rgba(168,85,247,0.6)]'
                   : 'bg-slate-100 text-slate-600 hover:bg-slate-200'
               }`}
             >
