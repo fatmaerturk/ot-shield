@@ -491,7 +491,7 @@ const ExecutiveDashboard: React.FC = () => {
     maintainAspectRatio: false,
     plugins: {
       legend: {
-        labels: { color: '#475569', font: { size: 12, weight: 500 }, usePointStyle: true, pointStyle: 'circle' },
+        labels: { color: '#C9BEDC', font: { size: 12, weight: 500 }, usePointStyle: true, pointStyle: 'circle' },
         position: 'top' as const,
         align: 'end' as const,
       },
@@ -507,9 +507,9 @@ const ExecutiveDashboard: React.FC = () => {
     scales: {
       y: {
         beginAtZero: true,
-        grid: { color: 'rgba(226, 232, 240, 0.6)' },
-        ticks: { color: '#94a3b8' },
-        title: { display: true, text: 'Events volume', color: '#94a3b8', font: { size: 11 } },
+        grid: { color: 'rgba(201,190,220,0.14)' },
+        ticks: { color: '#9A8CB3' },
+        title: { display: true, text: 'Events volume', color: '#9A8CB3', font: { size: 11 } },
       },
       y1: {
         beginAtZero: true,
@@ -521,7 +521,7 @@ const ExecutiveDashboard: React.FC = () => {
       x: {
         stacked: true,
         grid: { display: false },
-        ticks: { color: '#94a3b8' },
+        ticks: { color: '#9A8CB3' },
       },
     },
   };
@@ -961,8 +961,8 @@ const ExecutiveDashboard: React.FC = () => {
                     },
                   },
                   scales: {
-                    x: { grid: { color: 'rgba(226,232,240,0.6)' }, ticks: { color: '#94a3b8' } },
-                    y: { grid: { display: false }, ticks: { color: '#475569', font: { size: 12, weight: 500 } } },
+                    x: { grid: { color: 'rgba(201,190,220,0.14)' }, ticks: { color: '#9A8CB3' } },
+                    y: { grid: { display: false }, ticks: { color: '#C9BEDC', font: { size: 12, weight: 500 } } },
                   },
                 }}
               />

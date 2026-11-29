@@ -16,7 +16,7 @@ ChartJS.register(CategoryScale, LinearScale, PointElement, LineElement, BarEleme
 // plus high-contrast accents). Grey is reserved for chart chrome, not data.
 const PAL = {
   violet: '#8B5CF6', fuchsia: '#D946EF', rose: '#F43F5E', amber: '#F59E0B',
-  emerald: '#10B981', sky: '#0EA5E9', grid: '#EEF2F7', tick: '#94A3B8',
+  emerald: '#10B981', sky: '#0EA5E9', grid: 'rgba(201,190,220,0.14)', tick: '#9A8CB3',
 } as const;
 
 // Shared dark tooltip so Chart.js defaults don't clash with the light surface.
@@ -200,7 +200,7 @@ const IngestionSensors: React.FC = () => {
 
   const stackedOpts = {
     responsive: true, maintainAspectRatio: false,
-    plugins: { legend: { display: true, position: 'bottom' as const, labels: { color: '#475569', boxWidth: 10, font: { size: 11 } } }, tooltip: tooltipStyle },
+    plugins: { legend: { display: true, position: 'bottom' as const, labels: { color: '#C9BEDC', boxWidth: 10, font: { size: 11 } } }, tooltip: tooltipStyle },
     scales: {
       x: { stacked: true, grid: { display: false }, ticks: { color: PAL.tick, font: { size: 10 }, maxRotation: 0, autoSkip: true, maxTicksLimit: 6 } },
       y: { stacked: true, beginAtZero: true, grid: { color: PAL.grid }, ticks: { color: PAL.tick, font: { size: 10 }, precision: 0 } },
@@ -212,7 +212,7 @@ const IngestionSensors: React.FC = () => {
     plugins: { legend: { display: false }, tooltip: tooltipStyle },
     scales: {
       x: { beginAtZero: true, grid: { color: PAL.grid }, ticks: { color: PAL.tick, font: { size: 10 }, precision: 0 } },
-      y: { grid: { display: false }, ticks: { color: '#475569', font: { size: 11 } } },
+      y: { grid: { display: false }, ticks: { color: '#9A8CB3', font: { size: 11 } } },
     },
   } as const;
 
