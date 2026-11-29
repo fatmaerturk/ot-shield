@@ -10,6 +10,9 @@ import com.safetech.otshield.service.dpi.S7CommDissector;
 import com.safetech.otshield.service.dpi.IEC104Dissector;
 import com.safetech.otshield.service.dpi.Dnp3Dissector;
 import com.safetech.otshield.service.dpi.EtherNetIpDissector;
+import com.safetech.otshield.service.dpi.MqttDissector;
+import com.safetech.otshield.service.dpi.OpcUaDissector;
+import com.safetech.otshield.service.dpi.BacnetDissector;
 import com.safetech.otshield.service.dpi.rules.DpiAnomalyRuleEngine;
 import com.safetech.otshield.websocket.LivePacketHandler;
 import com.fasterxml.jackson.databind.ObjectMapper;
@@ -1239,6 +1242,32 @@ public class PcapAnalysisService {
                         dstModel = iecModel;
                     }
                 }
+                // OPC UA binary transport on port 4840 - DPI of the UACP message
+                // type (Hello / OpenSecureChannel / Message / Error).
+                else if ((srcPort == 4840 || dstPort == 4840) && tcpPacket.getPayload() != null) {
+                    byte[] raw = tcpPacket.getPayload().getRawData();
+                    String summary = OpcUaDissector.dissect(raw, srcPort, dstPort, packetInfo);
+                    if (summary != null) {
+                        packetInfo.setProtocol("OPCUA");
+                        packetInfo.setPayloadInfo(summary);
+                        String opcModel = "OPC UA Server";
+                        if (srcPort == 4840) srcModel = opcModel;
+                        if (dstPort == 4840) dstModel = opcModel;
+                    }
+                }
+                // MQTT on port 1883 (plaintext) - DPI of the control-packet type
+                // (CONNECT / PUBLISH / SUBSCRIBE / …), topic and CONNACK failures.
+                else if ((srcPort == 1883 || dstPort == 1883) && tcpPacket.getPayload() != null) {
+                    byte[] raw = tcpPacket.getPayload().getRawData();
+                    String summary = MqttDissector.dissect(raw, srcPort, dstPort, packetInfo);
+                    if (summary != null) {
+                        packetInfo.setProtocol("MQTT");
+                        packetInfo.setPayloadInfo(summary);
+                        String mqttModel = "MQTT Broker/Client";
+                        if (srcPort == 1883) srcModel = mqttModel;
+                        if (dstPort == 1883) dstModel = mqttModel;
+                    }
+                }
                 // SNMP on port 161/162
                 else if ((srcPort == 161 || dstPort == 161 || srcPort == 162 || dstPort == 162) && tcpPacket.getPayload() != null) {
                     String snmpModel = "SNMP Device";
@@ -1272,6 +1301,24 @@ public class PcapAnalysisService {
                                 dstModel = modbusModel;
                             }
                         }
+                    }
+                }
+            }
+
+            // BACnet/IP over UDP 47808 - full DPI of the APDU service
+            // (ReadProperty / WriteProperty / Who-Is / I-Am, errors). BACnet is
+            // UDP so it is dissected here rather than in the TCP chain above.
+            if (tcpPacket == null && (srcPort == 47808 || dstPort == 47808)) {
+                UdpPacket bacUdp = packet.get(UdpPacket.class);
+                if (bacUdp != null && bacUdp.getPayload() != null) {
+                    byte[] raw = bacUdp.getPayload().getRawData();
+                    String summary = BacnetDissector.dissect(raw, srcPort, dstPort, packetInfo);
+                    if (summary != null) {
+                        packetInfo.setProtocol("BACNET");
+                        packetInfo.setPayloadInfo(summary);
+                        String bacModel = "BACnet device";
+                        if (srcPort == 47808) srcModel = bacModel;
+                        if (dstPort == 47808) dstModel = bacModel;
                     }
                 }
             }

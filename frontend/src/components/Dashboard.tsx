@@ -3263,6 +3263,7 @@ const ProtocolBadge: React.FC<{ protocol: string }> = ({ protocol }) => {
     p === 'ETHERNETIP' || p === 'ENIP' ? 'bg-emerald-100 text-emerald-800 ring-emerald-200' :
     p === 'PROFINET' ? 'bg-blue-100 text-blue-800 ring-blue-200' :
     p === 'BACNET' ? 'bg-rose-100 text-rose-800 ring-rose-200' :
+    p === 'MQTT' ? 'bg-teal-100 text-teal-800 ring-teal-200' :
     p === 'TCP' ? 'bg-slate-100 text-slate-700 ring-slate-200' :
     p === 'UDP' ? 'bg-slate-100 text-slate-600 ring-slate-200' :
     p === 'HTTP' || p === 'HTTPS' ? 'bg-sky-100 text-sky-800 ring-sky-200' :
