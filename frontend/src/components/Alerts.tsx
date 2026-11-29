@@ -3008,7 +3008,7 @@ const Alerts: React.FC = () => {
                                    ctx.textAlign = 'center';
                                    ctx.textBaseline = 'bottom';
                                    ctx.font = '12px Arial';
-                                   ctx.fillStyle = '#374151';
+                                   ctx.fillStyle = '#C9BEDC';
                                    ctx.fillText(value.toString(), bar.x, bar.y - 5);
                                    ctx.restore();
                                  }
@@ -3046,7 +3046,7 @@ const Alerts: React.FC = () => {
                                font: {
                                  size: 12
                                },
-                               color: '#6B7280'
+                               color: '#9A8CB3'
                              },
                              grid: {
                                color: 'rgba(107, 114, 128, 0.1)'
@@ -3057,7 +3057,7 @@ const Alerts: React.FC = () => {
                                font: {
                                  size: 11
                                },
-                               color: '#374151'
+                               color: '#C9BEDC'
                              },
                              grid: {
                                display: false
@@ -3183,7 +3183,7 @@ const Alerts: React.FC = () => {
                                    ctx.textAlign = 'center';
                                    ctx.textBaseline = 'bottom';
                                    ctx.font = '12px Arial';
-                                   ctx.fillStyle = '#374151';
+                                   ctx.fillStyle = '#C9BEDC';
                                    ctx.fillText(value.toString(), bar.x, bar.y - 5);
                                    ctx.restore();
                                  }
@@ -3221,7 +3221,7 @@ const Alerts: React.FC = () => {
                                font: {
                                  size: 12
                                },
-                               color: '#6B7280'
+                               color: '#9A8CB3'
                              },
                              grid: {
                                color: 'rgba(107, 114, 128, 0.1)'
@@ -3232,7 +3232,7 @@ const Alerts: React.FC = () => {
                                font: {
                                  size: 11
                                },
-                               color: '#374151'
+                               color: '#C9BEDC'
                              },
                              grid: {
                                display: false
@@ -3322,7 +3322,7 @@ const Alerts: React.FC = () => {
                                   ctx.textAlign = 'center';
                                   ctx.textBaseline = 'bottom';
                                   ctx.font = 'bold 12px Arial';
-                                  ctx.fillStyle = '#374151';
+                                  ctx.fillStyle = '#C9BEDC';
                                   ctx.fillText(value.toString(), point.x, point.y - 10);
                                   ctx.restore();
                                 }
@@ -3360,7 +3360,7 @@ const Alerts: React.FC = () => {
                               font: {
                                 size: 12
                               },
-                              color: '#6B7280'
+                              color: '#9A8CB3'
                             },
                             grid: {
                               color: 'rgba(107, 114, 128, 0.1)'
@@ -3371,7 +3371,7 @@ const Alerts: React.FC = () => {
                               font: {
                                 size: 11
                               },
-                              color: '#374151'
+                              color: '#C9BEDC'
                             },
                             grid: {
                               color: 'rgba(107, 114, 128, 0.05)'
