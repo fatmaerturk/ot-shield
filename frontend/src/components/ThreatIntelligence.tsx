@@ -290,7 +290,7 @@ const ThreatIntelligence: React.FC = () => {
       {/* Hero */}
       <div
         className="relative overflow-hidden rounded-2xl p-8 md:p-10 text-white"
-        style={{ background: 'linear-gradient(135deg, #1e1b4b 0%, #4c1d95 45%, #7c3aed 100%)' }}
+        style={{ background: 'linear-gradient(135deg, #0A0711 0%, #150C26 52%, #1E1036 100%)' }}
       >
         <div className="absolute -top-20 -right-20 w-72 h-72 rounded-full bg-fuchsia-500/20 blur-3xl" />
         <div className="absolute -bottom-10 -left-10 w-60 h-60 rounded-full bg-violet-400/10 blur-3xl" />

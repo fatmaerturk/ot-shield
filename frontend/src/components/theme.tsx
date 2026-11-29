@@ -11,8 +11,8 @@ import { motion } from 'framer-motion';
 /* ---------- Color tokens (Tailwind class fragments) ---------- */
 export const theme = {
   gradients: {
-    hero: 'linear-gradient(135deg, #1e1b4b 0%, #4c1d95 45%, #7c3aed 100%)',
-    heroWarm: 'linear-gradient(120deg, #3b0764 0%, #6d28d9 50%, #be185d 100%)',
+    hero: 'linear-gradient(135deg, #0A0711 0%, #150C26 52%, #1E1036 100%)',
+    heroWarm: 'linear-gradient(120deg, #0B0714 0%, #160C28 52%, #241233 100%)',
     primaryText: 'bg-gradient-to-r from-violet-600 to-pink-600 bg-clip-text text-transparent',
     softFill: 'bg-gradient-to-r from-violet-500 via-fuchsia-500 to-pink-500',
     kpiA: 'from-violet-500 to-fuchsia-500',

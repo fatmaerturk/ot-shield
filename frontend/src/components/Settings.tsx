@@ -464,7 +464,7 @@ const Settings: React.FC = () => {
       <motion.div
         variants={cardVariants}
         className="relative overflow-hidden rounded-2xl p-6 md:p-8 text-white"
-        style={{ background: 'linear-gradient(135deg, #1e1b4b 0%, #4c1d95 45%, #7c3aed 100%)' }}
+        style={{ background: 'linear-gradient(135deg, #0A0711 0%, #150C26 52%, #1E1036 100%)' }}
       >
         <div className="absolute -top-16 -right-16 w-56 h-56 rounded-full bg-fuchsia-500/20 blur-3xl" />
         <div className="relative flex items-end justify-between gap-4 flex-wrap">

@@ -582,11 +582,12 @@ const ExecutiveDashboard: React.FC = () => {
             className="relative overflow-hidden rounded-2xl p-8 md:p-10 text-white"
             style={{
               background:
-                'linear-gradient(135deg, #1e1b4b 0%, #4c1d95 45%, #7c3aed 100%)',
+                'linear-gradient(135deg, #0A0711 0%, #150C26 52%, #1E1036 100%)',
+              boxShadow: '0 1px 0 rgba(168,85,247,0.12) inset',
             }}
           >
-            <div className="absolute -top-20 -right-20 w-80 h-80 rounded-full" style={{ background: 'radial-gradient(closest-side, rgba(236,72,153,0.35), transparent)' }} />
-            <div className="absolute -bottom-24 -left-10 w-72 h-72 rounded-full" style={{ background: 'radial-gradient(closest-side, rgba(168,85,247,0.35), transparent)' }} />
+            <div className="absolute -top-20 -right-20 w-80 h-80 rounded-full" style={{ background: 'radial-gradient(closest-side, rgba(236,72,153,0.45), transparent)' }} />
+            <div className="absolute -bottom-24 -left-10 w-72 h-72 rounded-full" style={{ background: 'radial-gradient(closest-side, rgba(168,85,247,0.42), transparent)' }} />
 
             <div className="relative flex flex-col lg:flex-row lg:items-start lg:justify-between gap-8">
               {/* Left: title + narrative */}
@@ -1209,10 +1210,12 @@ const ExecutiveDashboard: React.FC = () => {
             className="relative overflow-hidden rounded-2xl p-6 md:p-8 text-white"
             style={{
               background:
-                'linear-gradient(120deg, #3b0764 0%, #6d28d9 50%, #be185d 100%)',
+                'linear-gradient(120deg, #0B0714 0%, #160C28 52%, #241233 100%)',
+              boxShadow: '0 1px 0 rgba(236,72,153,0.12) inset',
             }}
           >
-            <div className="absolute -bottom-10 -right-10 w-64 h-64 rounded-full" style={{ background: 'radial-gradient(closest-side, rgba(255,255,255,0.12), transparent)' }} />
+            <div className="absolute -top-16 -right-16 w-72 h-72 rounded-full" style={{ background: 'radial-gradient(closest-side, rgba(236,72,153,0.40), transparent)' }} />
+            <div className="absolute -bottom-10 -left-10 w-64 h-64 rounded-full" style={{ background: 'radial-gradient(closest-side, rgba(168,85,247,0.34), transparent)' }} />
 
             <div className="relative grid grid-cols-1 lg:grid-cols-3 gap-6">
               <div>

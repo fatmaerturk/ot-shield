@@ -4260,7 +4260,7 @@ const Assets: React.FC = () => {
     <div className="space-y-6">
       <div
         className="relative overflow-hidden rounded-2xl p-8 md:p-10 text-white"
-        style={{ background: 'linear-gradient(135deg, #1e1b4b 0%, #4c1d95 45%, #7c3aed 100%)' }}
+        style={{ background: 'linear-gradient(135deg, #0A0711 0%, #150C26 52%, #1E1036 100%)' }}
       >
         <div className="absolute -top-20 -right-20 w-80 h-80 rounded-full" style={{ background: 'radial-gradient(closest-side, rgba(236,72,153,0.35), transparent)' }} />
         <div className="absolute -bottom-24 -left-10 w-72 h-72 rounded-full" style={{ background: 'radial-gradient(closest-side, rgba(168,85,247,0.35), transparent)' }} />
