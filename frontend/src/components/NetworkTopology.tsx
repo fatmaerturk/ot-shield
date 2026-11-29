@@ -140,9 +140,15 @@ export interface NetworkTopologyProps {
    * to a fixed height and shows an "Open full view →" shortcut.
    */
   embedded?: boolean;
+  /**
+   * Monotonic counter the parent bumps to request a data reload (e.g. after a
+   * pcap upload persists new DpiEvents). A change re-runs the graph fetch so
+   * the new observed-connection edges appear without a full remount.
+   */
+  reloadToken?: number;
 }
 
-const NetworkTopology: React.FC<NetworkTopologyProps> = ({ embedded = false }) => {
+const NetworkTopology: React.FC<NetworkTopologyProps> = ({ embedded = false, reloadToken }) => {
   const navigate = useNavigate();
   const containerRef = useRef<HTMLDivElement | null>(null);
   const networkRef = useRef<Network | null>(null);
@@ -260,6 +266,15 @@ const NetworkTopology: React.FC<NetworkTopologyProps> = ({ embedded = false }) =
     loadGraph();
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
+
+  // Parent-requested reload (e.g. a pcap upload just added DpiEvents). Skip the
+  // initial render (handled by the mount effect above); refetch on every bump.
+  const didMountReload = useRef(false);
+  useEffect(() => {
+    if (!didMountReload.current) { didMountReload.current = true; return; }
+    loadGraph();
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [reloadToken]);
 
   // --- Live refresh (only when isLive) --------------------------------------
   useEffect(() => {

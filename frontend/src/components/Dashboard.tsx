@@ -176,6 +176,10 @@ const Dashboard: React.FC = () => {
   });
   // Ensure we always have an array to loop over
   const safePacketInfos = Array.isArray(packetInfos) ? packetInfos : [];
+  // Bumped on every successful pcap upload so the embedded Network Topology
+  // refetches - the dissected packets persist as DpiEvents and become new
+  // observed-connection edges, which the topology must reload to show.
+  const [topoReloadKey, setTopoReloadKey] = useState<number>(0);
   const networkContainer = useRef<HTMLDivElement>(null);
   const [network, setNetwork] = useState<Network | null>(null);
   const [filterText, setFilterText] = useState<string>('');
@@ -582,6 +586,7 @@ const Dashboard: React.FC = () => {
             setIOAs([]);
             setUploadStatus(msg);
             setUploadCompleted(true);
+            setTopoReloadKey(k => k + 1);   // refetch topology with the new edges
             break;
           } else if (s.state === 'ERROR') {
             setUploadStatus(`Upload error: ${s.error || 'parsing failed on the backend'}`);
@@ -614,6 +619,7 @@ const Dashboard: React.FC = () => {
         }
         setUploadStatus(statusMessage);
         setUploadCompleted(true);
+        setTopoReloadKey(k => k + 1);   // refetch topology with the new edges
       }
 
     } catch (error: any) {
@@ -2504,7 +2510,7 @@ const Dashboard: React.FC = () => {
                 header-bearing Panel here would duplicate that header. The full
                 /network-topology page stays reachable via the inner shortcut. */}
             <div className="bg-white rounded-2xl ring-1 ring-slate-200/70 shadow-sm overflow-hidden">
-              <NetworkTopology embedded />
+              <NetworkTopology embedded reloadToken={topoReloadKey} />
             </div>
             {/* PCAP Packet Table (Panel-wrapped, design-system aligned) */}
             <Panel
