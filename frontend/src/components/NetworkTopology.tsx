@@ -210,6 +210,10 @@ const NetworkTopology: React.FC<NetworkTopologyProps> = ({ embedded = false, rel
   const [levelFilter, setLevelFilter] = useState<Set<number>>(new Set([0, 1, 2, 3, 4, 5]));
   const [protocolFilter, setProtocolFilter] = useState<string>('ALL');
   const [showUnknownOnly, setShowUnknownOnly] = useState<boolean>(false);
+  // Claroty/Dragos-style "what changed": restrict to assets/flows first seen
+  // only AFTER the baseline cutoff (the teal timeline marker). A small, recent
+  // change then surfaces on its own instead of being lost in the full plant.
+  const [onlyNew, setOnlyNew] = useState<boolean>(false);
   const [isRefreshing, setIsRefreshing] = useState<boolean>(false);
   const [viewMode, setViewMode] = useState<ViewMode>('purdue');
 
@@ -470,6 +474,35 @@ const NetworkTopology: React.FC<NetworkTopologyProps> = ({ embedded = false, rel
     });
   }, [effectiveRaw, scopedActive, timeWindow, baselineEnd, fullRange]);
 
+  // --- "New since baseline" set (Claroty/Dragos "what changed") --------------
+  // An IP is new if its earliest sighting across all observed flows falls after
+  // the baseline cutoff; an undirected IP pair is new if that flow was first
+  // seen after the cutoff. Computed from the REAL pcap-derived connections
+  // (which carry firstSeen), so it covers benign traffic too - not only
+  // anomaly edges. Disabled in scoped/embedded mode (no baseline there).
+  const newSince = useMemo<{ ips: Set<string>; pairs: Set<string> }>(() => {
+    const ips = new Set<string>();
+    const pairs = new Set<string>();
+    if (scopedActive || baselineEnd === null || !effectiveRaw) return { ips, pairs };
+    const earliest = new Map<string, number>();
+    for (const b of effectiveRaw.baselineConnections) {
+      if (!b.sourceIp || !b.destinationIp) continue;
+      const fs = b.firstSeen;
+      if (fs === undefined) continue; // no timestamp -> can't call it new
+      for (const ip of [b.sourceIp, b.destinationIp]) {
+        const cur = earliest.get(ip);
+        if (cur === undefined || fs < cur) earliest.set(ip, fs);
+      }
+      if (fs > baselineEnd) {
+        const [a, c] = [b.sourceIp, b.destinationIp].sort();
+        pairs.add(`${a}|${c}`);
+      }
+    }
+    earliest.forEach((fs, ip) => { if (fs > baselineEnd) ips.add(ip); });
+    return { ips, pairs };
+  }, [effectiveRaw, baselineEnd, scopedActive]);
+  const newCount = newSince.ips.size;
+
   // --- Filtered graph view --------------------------------------------------
   const filteredGraph = useMemo<TopologyGraph | null>(() => {
     if (!graph) return null;
@@ -498,10 +531,33 @@ const NetworkTopology: React.FC<NetworkTopologyProps> = ({ embedded = false, rel
         allowedNodeIds.has(e.target)
     );
 
-    const nodes = graph.nodes.filter((n) => allowedNodeIds.has(n.id));
+    let nodes = graph.nodes.filter((n) => allowedNodeIds.has(n.id));
+    let outEdges = edges;
 
-    return { ...graph, nodes, edges };
-  }, [graph, severityFilter, levelFilter, protocolFilter, showUnknownOnly]);
+    // "Only new": keep flows first seen after baseline and the devices they
+    // touch (plus any brand-new device even if its flow lacks a timestamp).
+    if (onlyNew && (newSince.ips.size > 0 || newSince.pairs.size > 0)) {
+      const ipById = new Map<string, string | undefined>();
+      graph.nodes.forEach((n) => ipById.set(n.id, n.ip));
+      const pairOf = (e: TopologyEdge): string | null => {
+        const si = ipById.get(e.source);
+        const ti = ipById.get(e.target);
+        if (!si || !ti) return null;
+        const [a, b] = [si, ti].sort();
+        return `${a}|${b}`;
+      };
+      outEdges = edges.filter((e) => {
+        const p = pairOf(e);
+        return p !== null && newSince.pairs.has(p);
+      });
+      const keepIds = new Set<string>();
+      outEdges.forEach((e) => { keepIds.add(e.source); keepIds.add(e.target); });
+      nodes.forEach((n) => { if (n.ip && newSince.ips.has(n.ip)) keepIds.add(n.id); });
+      nodes = nodes.filter((n) => keepIds.has(n.id));
+    }
+
+    return { ...graph, nodes, edges: outEdges };
+  }, [graph, severityFilter, levelFilter, protocolFilter, showUnknownOnly, onlyNew, newSince]);
 
   // --- Dragos/Claroty-style view assembly ----------------------------------
   // Produces EITHER a zone-aggregated overview (one node per IEC 62443 zone,
@@ -542,16 +598,24 @@ const NetworkTopology: React.FC<NetworkTopologyProps> = ({ embedded = false, rel
     const detailEdges = focusZone
       ? filteredGraph.edges.filter((e) => ids.has(e.source) && ids.has(e.target))
       : filteredGraph.edges;
+    // Highlight devices first seen after the baseline (NEW) with a bright
+    // fuchsia ring so "what changed" reads at a glance, Claroty/Dragos-style.
+    const markNew = (vn: any, ip?: string) => {
+      if (!ip || !newSince.ips.has(ip)) return vn;
+      const col = (vn.color && typeof vn.color === 'object') ? { ...vn.color } : { background: vn.color };
+      col.border = '#D946EF';
+      return { ...vn, color: col, borderWidth: 4, shadow: { enabled: true, color: 'rgba(217,70,239,0.6)', size: 14 } };
+    };
     return {
       isOverview: false,
-      nodes: detailNodes.map((n) => buildVisNode(n, viewMode, n.ip ? coverageByIp.get(n.ip) : undefined)),
+      nodes: detailNodes.map((n) => markNew(buildVisNode(n, viewMode, n.ip ? coverageByIp.get(n.ip) : undefined), n.ip)),
       edges: detailEdges.map((e) => buildVisEdge(e, viewMode)),
       detailNodes,
       detailEdges,
       zones: [] as ZoneAgg[],
       conduits: [] as Conduit[],
     };
-  }, [filteredGraph, overviewMode, focusZone, viewMode, coverageByIp]);
+  }, [filteredGraph, overviewMode, focusZone, viewMode, coverageByIp, newSince]);
 
   // If a focused zone disappears from the filtered graph (filters changed),
   // fall back to the overview so the user isn't stranded on an empty canvas.
@@ -1306,7 +1370,30 @@ const NetworkTopology: React.FC<NetworkTopologyProps> = ({ embedded = false, rel
             </select>
           </div>
 
-          <label className="flex items-center gap-1 text-xs text-gray-700 ml-auto">
+          {/* "What changed": surface only assets/flows first seen after the
+              baseline marker. Hidden when nothing is new or in capture scope. */}
+          {!scopedActive && newCount > 0 && (
+            <button
+              onClick={() => setOnlyNew((v) => {
+                const next = !v;
+                if (next) { setOverviewMode(false); setFocusZone(null); } // show the devices themselves
+                return next;
+              })}
+              className={`ml-auto inline-flex items-center gap-1.5 px-3 py-1 text-xs rounded-md font-medium border ${
+                onlyNew
+                  ? 'bg-fuchsia-600 text-white border-fuchsia-600'
+                  : 'bg-white text-fuchsia-700 border-fuchsia-300 hover:bg-fuchsia-50'
+              }`}
+              title="Show only devices and flows first seen after the baseline marker (drag the teal marker on the timeline to set the baseline)"
+            >
+              ⚑ Only new since baseline
+              <span className={`px-1.5 rounded-full text-[10px] font-bold ${onlyNew ? 'bg-white/25' : 'bg-fuchsia-100'}`}>
+                {newCount}
+              </span>
+            </button>
+          )}
+
+          <label className={`flex items-center gap-1 text-xs text-gray-700 ${(!scopedActive && newCount > 0) ? '' : 'ml-auto'}`}>
             <input
               type="checkbox"
               checked={showUnknownOnly}
