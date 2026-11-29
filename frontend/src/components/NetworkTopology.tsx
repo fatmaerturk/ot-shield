@@ -15,6 +15,7 @@ import topologyService, {
   buildGraph,
   EdgeAnalytics,
   BaselineConnection,
+  BackendAsset,
 } from '../services/topologyService';
 import { Anomaly } from '../services/anomalyService';
 import dpiService, { DpiEvent, FunctionCodeStat } from '../services/dpiService';
@@ -146,9 +147,32 @@ export interface NetworkTopologyProps {
    * the new observed-connection edges appear without a full remount.
    */
   reloadToken?: number;
+  /**
+   * When set (embedded Dashboard card only), the topology is scoped to EXACTLY
+   * the devices/flows in the just-uploaded pcap instead of the whole cumulative
+   * plant inventory. The graph is built client-side from these packets so a
+   * small capture (e.g. two IEC104 hosts) is visible on its own instead of
+   * being lost among hundreds of accumulated assets in the zone overview. When
+   * empty/undefined the card falls back to the global fetched topology.
+   */
+  scopedPackets?: ScopedPacket[];
 }
 
-const NetworkTopology: React.FC<NetworkTopologyProps> = ({ embedded = false, reloadToken }) => {
+/** Minimal subset of the Dashboard's PacketInfo needed to draw a scoped graph. */
+export interface ScopedPacket {
+  sourceIp: string;
+  destinationIp: string;
+  protocol?: string;
+  timestamp?: string;
+  sourceLevel?: string;
+  destinationLevel?: string;
+  sourceManufacturer?: string;
+  destinationManufacturer?: string;
+  sourceModel?: string;
+  destinationModel?: string;
+}
+
+const NetworkTopology: React.FC<NetworkTopologyProps> = ({ embedded = false, reloadToken, scopedPackets }) => {
   const navigate = useNavigate();
   const containerRef = useRef<HTMLDivElement | null>(null);
   const networkRef = useRef<Network | null>(null);
@@ -191,7 +215,9 @@ const NetworkTopology: React.FC<NetworkTopologyProps> = ({ embedded = false, rel
   // Dragos/Claroty-style map: default to a zone-aggregated OVERVIEW (one node
   // per IEC 62443 zone, flows bundled into conduits) instead of a hairball of
   // every endpoint. Clicking a zone focuses its devices (progressive disclosure).
-  const [overviewMode, setOverviewMode] = useState<boolean>(true);
+  // Scoped (pcap) mode opens straight to the device view; global mode defaults
+  // to the zone-aggregated overview.
+  const [overviewMode, setOverviewMode] = useState<boolean>(!(scopedPackets && scopedPackets.length));
   const [focusZone, setFocusZone] = useState<ZoneId | null>(null);
   // Deception coverage keyed by device IP - drives the green/red ring overlay.
   const [coverageByIp, setCoverageByIp] = useState<Map<string, NodeDeception>>(new Map());
@@ -233,6 +259,71 @@ const NetworkTopology: React.FC<NetworkTopologyProps> = ({ embedded = false, rel
     }
   }, []);
 
+  // --- Pcap-scoped graph (embedded Dashboard card) --------------------------
+  // Build a self-contained TopologyRawData from just the uploaded pcap's
+  // packets. This bypasses the global /api/assets + observed-connections fetch
+  // so the card reflects THIS capture (its hosts placed at their protocol-
+  // derived Purdue levels, with the observed flows as edges) rather than the
+  // cumulative plant inventory in which a small pcap is invisible.
+  const scopedRaw = useMemo<TopologyRawData | null>(() => {
+    const pkts = scopedPackets ?? [];
+    if (pkts.length === 0) return null;
+
+    const assetsByIp = new Map<string, BackendAsset>();
+    const addHost = (ip?: string, level?: string, mfr?: string, model?: string) => {
+      if (!ip) return;
+      const existing = assetsByIp.get(ip);
+      if (!existing) {
+        assetsByIp.set(ip, {
+          id: `pcap:${ip}`,
+          name: ip,
+          ipAddress: ip,
+          // purdueLevelToNumber parses both "LEVEL_1" and "L1 (Control)".
+          purdueLevel: level || undefined,
+          manufacturer: mfr && mfr !== 'Unknown' ? mfr : undefined,
+          model: model && model !== 'Unknown' ? model : undefined,
+          isOnline: true,
+        });
+      } else {
+        if ((!existing.manufacturer) && mfr && mfr !== 'Unknown') existing.manufacturer = mfr;
+        if ((!existing.model) && model && model !== 'Unknown') existing.model = model;
+        // Prefer a concrete Purdue level over a missing/defaulted one.
+        if ((!existing.purdueLevel) && level) existing.purdueLevel = level;
+      }
+    };
+
+    const connByKey = new Map<string, BaselineConnection>();
+    for (const p of pkts) {
+      addHost(p.sourceIp, p.sourceLevel, p.sourceManufacturer, p.sourceModel);
+      addHost(p.destinationIp, p.destinationLevel, p.destinationManufacturer, p.destinationModel);
+      if (!p.sourceIp || !p.destinationIp) continue;
+      const ts = p.timestamp ? Date.parse(p.timestamp) : NaN;
+      const key = `${p.sourceIp}|${p.destinationIp}|${p.protocol || ''}`;
+      const ex = connByKey.get(key);
+      if (!ex) {
+        connByKey.set(key, {
+          sourceIp: p.sourceIp,
+          destinationIp: p.destinationIp,
+          protocol: p.protocol,
+          firstSeen: Number.isFinite(ts) ? ts : undefined,
+          lastSeen: Number.isFinite(ts) ? ts : undefined,
+        });
+      } else if (Number.isFinite(ts)) {
+        if (ex.firstSeen === undefined || ts < ex.firstSeen) ex.firstSeen = ts;
+        if (ex.lastSeen === undefined || ts > ex.lastSeen) ex.lastSeen = ts;
+      }
+    }
+
+    return {
+      assets: Array.from(assetsByIp.values()),
+      anomalies: [],
+      baselineConnections: Array.from(connByKey.values()),
+      isDemo: false,
+      generatedAt: new Date().toISOString(),
+    };
+  }, [scopedPackets]);
+  const scopedActive = scopedRaw !== null;
+
   // --- Data load ------------------------------------------------------------
   const loadGraph = async (opts?: { live?: boolean }) => {
     setIsRefreshing(true);
@@ -263,6 +354,8 @@ const NetworkTopology: React.FC<NetworkTopologyProps> = ({ embedded = false, rel
   };
 
   useEffect(() => {
+    // Scoped mode draws entirely from the pcap packets prop - no global fetch.
+    if (scopedActive) { setLoading(false); return; }
     loadGraph();
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
@@ -272,9 +365,16 @@ const NetworkTopology: React.FC<NetworkTopologyProps> = ({ embedded = false, rel
   const didMountReload = useRef(false);
   useEffect(() => {
     if (!didMountReload.current) { didMountReload.current = true; return; }
+    if (scopedActive) return; // scoped graph recomputes from the packets prop
     loadGraph();
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [reloadToken]);
+
+  // In scoped mode show individual devices (not the cumulative zone overview)
+  // and never block on the global fetch's loading flag.
+  useEffect(() => {
+    if (scopedActive) { setOverviewMode(false); setLoading(false); }
+  }, [scopedActive]);
 
   // --- Live refresh (only when isLive) --------------------------------------
   useEffect(() => {
@@ -294,17 +394,22 @@ const NetworkTopology: React.FC<NetworkTopologyProps> = ({ embedded = false, rel
     });
   }, [isLive, rawData]);
 
+  // The graph is built from the pcap-scoped data when present, else the global
+  // fetched inventory.
+  const effectiveRaw = scopedRaw ?? rawData;
+
   // --- Full time range (from anomaly timestamps) ----------------------------
   const fullRange: TimeWindow = useMemo(() => {
-    if (!rawData) {
+    if (!effectiveRaw) {
       const now = Date.now();
       return { start: now - 30 * 60_000, end: now };
     }
-    return computeFullRange(rawData.anomalies, rawData.baselineConnections);
-  }, [rawData]);
+    return computeFullRange(effectiveRaw.anomalies, effectiveRaw.baselineConnections);
+  }, [effectiveRaw]);
 
   // --- Build the graph from raw data, filtered by the selected window ------
   const graph = useMemo<TopologyGraph | null>(() => {
+    const rawData = effectiveRaw;
     if (!rawData) return null;
     const w = timeWindow;
     const filteredAnomalies: Anomaly[] = w
@@ -336,7 +441,7 @@ const NetworkTopology: React.FC<NetworkTopologyProps> = ({ embedded = false, rel
           }
         : undefined,
     });
-  }, [rawData, timeWindow, baselineEnd, fullRange]);
+  }, [effectiveRaw, timeWindow, baselineEnd, fullRange]);
 
   // --- Filtered graph view --------------------------------------------------
   const filteredGraph = useMemo<TopologyGraph | null>(() => {
@@ -835,7 +940,9 @@ const NetworkTopology: React.FC<NetworkTopologyProps> = ({ embedded = false, rel
           <div>
             <h3 className="text-base font-semibold text-gray-900">Network Topology</h3>
             <p className="text-xs text-gray-500">
-              Assets grouped by Purdue Model. Anomalous paths highlighted in red.
+              {scopedActive
+                ? 'Devices from the latest capture, placed at their Purdue level with observed flows.'
+                : 'Assets grouped by Purdue Model. Anomalous paths highlighted in red.'}
             </p>
           </div>
           <div className="flex items-center gap-2">
@@ -857,7 +964,7 @@ const NetworkTopology: React.FC<NetworkTopologyProps> = ({ embedded = false, rel
 
         {/* Canvas only - purdue bands on the left, graph on the right */}
         <div className="relative overflow-hidden mx-4 mb-4 rounded-md border border-slate-800 bg-[#0A0711]">
-          {loading && (
+          {loading && !scopedActive && (
             <div className="absolute inset-0 flex items-center justify-center bg-[#0A0711]/80 z-30 text-slate-400 text-sm">
               Loading topology…
             </div>

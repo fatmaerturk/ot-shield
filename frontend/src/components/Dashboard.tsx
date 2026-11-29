@@ -2510,7 +2510,7 @@ const Dashboard: React.FC = () => {
                 header-bearing Panel here would duplicate that header. The full
                 /network-topology page stays reachable via the inner shortcut. */}
             <div className="bg-white rounded-2xl ring-1 ring-slate-200/70 shadow-sm overflow-hidden">
-              <NetworkTopology embedded reloadToken={topoReloadKey} />
+              <NetworkTopology embedded reloadToken={topoReloadKey} scopedPackets={safePacketInfos} />
             </div>
             {/* PCAP Packet Table (Panel-wrapped, design-system aligned) */}
             <Panel
