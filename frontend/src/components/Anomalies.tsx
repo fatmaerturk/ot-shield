@@ -436,10 +436,15 @@ const Anomalies: React.FC = () => {
     amber:    '#F59E0B',
     orange:   '#F97316',
     emerald:  '#10B981',
-    slate200: '#E2E8F0',
-    slate400: '#94A3B8',
-    slate500: '#64748B',
-    slate700: '#334155',
+    // Chart chrome (axis ticks, grid, legend text). The app renders on a dark
+    // violet surface (--ots-surface #160D24), but Chart.js paints to a canvas
+    // the global dark-theme CSS can't reach - so these must be dark-theme
+    // colours themselves or the labels/legend read as near-black on near-black.
+    // Values mirror the --ots-text* ramp used everywhere else.
+    slate200: 'rgba(201,190,220,0.14)', // grid lines - subtle on dark, not bright white
+    slate400: '#9A8CB3',                // --ots-text-dim
+    slate500: '#9A8CB3',                // numeric ticks - dim but legible
+    slate700: '#C9BEDC',                // category labels + legend - clearly legible
     // Semantic risk ramp (CRITICAL, HIGH, MEDIUM, LOW)
     sevCritical: '#E11D48', // rose-600
     sevHigh:     '#F97316', // orange-500
