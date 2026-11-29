@@ -11,6 +11,7 @@ import InventoryTab from './research/InventoryTab';
 import PortsServicesTab from './research/PortsServicesTab';
 import BundleSidebar from './research/BundleSidebar';
 import { useBundles } from '../contexts/BundleContext';
+import { listDocuments } from '../services/researchService';
 
 /* ---------------------------------------------------------------------------
  * Research Studio - bundle-aware workbench
@@ -121,6 +122,30 @@ const ResearchStudio: React.FC = () => {
     const suffix = activeBundle ? ` · ${activeBundle.name}` : '';
     document.title = `OTShield · Research · ${activeTab}${suffix}`;
   }, [activeTab, activeBundle]);
+
+  // Header stats must reflect the active bundle on EVERY tab, not only
+  // after Library mounts and pushes them up. Fetch them here when the
+  // bundle resolves/changes; LibraryTab still calls onStatsChange so
+  // uploads/deletes keep the header live while that tab is open.
+  useEffect(() => {
+    if (bundleLoading) return;
+    let cancelled = false;
+    (async () => {
+      try {
+        const rows = await listDocuments();
+        if (cancelled) return;
+        setLibraryStats({
+          total: rows.length,
+          ready: rows.filter((d) => d.status === 'READY').length,
+          chunks: rows.reduce((a, d) => a + (d.chunkCount || 0), 0),
+          bytes: rows.reduce((a, d) => a + (d.sizeBytes || 0), 0),
+        });
+      } catch {
+        /* leave last-known stats in place on a transient error */
+      }
+    })();
+    return () => { cancelled = true; };
+  }, [activeBundleId, bundleLoading]);
 
   return (
     <PageShell>
