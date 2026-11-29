@@ -497,7 +497,7 @@ const Settings: React.FC = () => {
                     onClick={() => setTab(t.id)}
                     className={`w-full flex items-center gap-2.5 px-3 py-2 rounded-lg text-sm font-semibold transition ${
                       tab === t.id
-                        ? 'bg-gradient-to-br from-violet-500 to-fuchsia-500 text-white shadow shadow-violet-500/30'
+                        ? 'bg-gradient-to-br from-violet-600 to-fuchsia-600 text-white shadow shadow-violet-500/30'
                         : 'text-slate-600 hover:bg-slate-50 hover:text-slate-900'
                     }`}
                   >
@@ -541,7 +541,7 @@ const Settings: React.FC = () => {
                       <Input label="Confirm password" type="password" value={confirmPwd} onChange={setConfirmPwd} />
                     </div>
                     <div className="mt-4 flex items-center gap-3">
-                      <button onClick={changePassword} className="px-4 py-2 rounded-lg bg-gradient-to-br from-violet-500 to-fuchsia-500 text-white text-sm font-semibold hover:shadow-lg hover:shadow-violet-500/30 transition">
+                      <button onClick={changePassword} className="px-4 py-2 rounded-lg bg-gradient-to-br from-violet-600 to-fuchsia-600 text-white text-sm font-semibold hover:shadow-lg hover:shadow-violet-500/30 transition">
                         Update password
                       </button>
                       {pwdMsg && <span className="text-xs text-slate-600">{pwdMsg}</span>}
@@ -591,7 +591,7 @@ const Settings: React.FC = () => {
                       value={search} onChange={(e) => setSearch(e.target.value)}
                       className="flex-1 text-sm px-3 py-2 rounded-lg ring-1 ring-slate-200 focus:ring-2 focus:ring-violet-300 outline-none"
                     />
-                    <button onClick={() => setShowCreate(true)} className="px-3 py-2 rounded-lg bg-gradient-to-br from-violet-500 to-fuchsia-500 text-white text-sm font-semibold hover:shadow-lg transition">
+                    <button onClick={() => setShowCreate(true)} className="px-3 py-2 rounded-lg bg-gradient-to-br from-violet-600 to-fuchsia-600 text-white text-sm font-semibold hover:shadow-lg transition">
                       + New user
                     </button>
                   </div>
@@ -921,7 +921,7 @@ const Settings: React.FC = () => {
                     </button>
                     <button
                       onClick={() => { setShowCreate(false); setCreatedResult(null); }}
-                      className="px-4 py-2 rounded-lg bg-gradient-to-br from-violet-500 to-fuchsia-500 text-white text-sm font-semibold hover:shadow-lg hover:shadow-violet-500/30">
+                      className="px-4 py-2 rounded-lg bg-gradient-to-br from-violet-600 to-fuchsia-600 text-white text-sm font-semibold hover:shadow-lg hover:shadow-violet-500/30">
                       Done
                     </button>
                   </div>
@@ -946,7 +946,7 @@ const Settings: React.FC = () => {
                   {createErr && <p className="text-[11px] text-rose-600 font-semibold mt-2">{createErr}</p>}
                   <div className="mt-5 flex justify-end gap-2">
                     <button onClick={() => { setShowCreate(false); setCreateErr(null); }} className="px-4 py-2 rounded-lg ring-1 ring-slate-300 text-slate-700 text-sm font-semibold hover:bg-slate-50">Cancel</button>
-                    <button onClick={createUser} className="px-4 py-2 rounded-lg bg-gradient-to-br from-violet-500 to-fuchsia-500 text-white text-sm font-semibold hover:shadow-lg hover:shadow-violet-500/30">Create</button>
+                    <button onClick={createUser} className="px-4 py-2 rounded-lg bg-gradient-to-br from-violet-600 to-fuchsia-600 text-white text-sm font-semibold hover:shadow-lg hover:shadow-violet-500/30">Create</button>
                   </div>
                 </>
               )}

@@ -157,7 +157,7 @@ const ResearchStudio: React.FC = () => {
                 onClick={() => navigate(t.path)}
                 className={`flex items-center gap-2 px-4 py-2 rounded-xl text-sm font-semibold transition ${
                   active
-                    ? 'bg-gradient-to-r from-violet-500 to-fuchsia-500 text-white shadow-md shadow-violet-500/30'
+                    ? 'bg-gradient-to-r from-violet-600 to-fuchsia-600 text-white shadow-md shadow-violet-500/30'
                     : 'text-slate-600 hover:bg-slate-50'
                 }`}
               >

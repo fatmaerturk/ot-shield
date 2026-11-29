@@ -2273,7 +2273,7 @@ const Dashboard: React.FC = () => {
           >
             <input {...getInputProps()} />
             <div className="flex flex-col items-center gap-2">
-              <div className="w-10 h-10 rounded-xl bg-gradient-to-br from-violet-500 to-fuchsia-500 text-white flex items-center justify-center">
+              <div className="w-10 h-10 rounded-xl bg-gradient-to-br from-violet-600 to-fuchsia-600 text-white flex items-center justify-center">
                 <svg className="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
                   <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M7 16a4 4 0 01-.88-7.903A5 5 0 0115.9 6L16 6a5 5 0 011 9.9M15 13l-3-3m0 0l-3 3m3-3v12" />
                 </svg>
@@ -2312,7 +2312,7 @@ const Dashboard: React.FC = () => {
       {/* --- 1b) Live ingestion (SPAN sensors) CTA - additive; does not alter the upload/live-capture panels above --- */}
       <div className="rounded-2xl p-5 ring-1 ring-violet-200/70 bg-gradient-to-r from-violet-50 to-fuchsia-50 flex flex-col sm:flex-row sm:items-center sm:justify-between gap-4">
         <div className="flex items-start gap-3">
-          <div className="w-10 h-10 rounded-xl bg-gradient-to-br from-violet-500 to-fuchsia-500 text-white flex items-center justify-center flex-shrink-0">
+          <div className="w-10 h-10 rounded-xl bg-gradient-to-br from-violet-600 to-fuchsia-600 text-white flex items-center justify-center flex-shrink-0">
             <Icon.Network className="w-5 h-5" />
           </div>
           <div>
@@ -3141,7 +3141,7 @@ const PurdueFlowWidget: React.FC<{ stats: { eastWest: number; northSouth: number
         </div>
         <div className="h-3 rounded-full overflow-hidden bg-slate-100 flex">
           <div
-            className="bg-gradient-to-r from-violet-500 to-fuchsia-500"
+            className="bg-gradient-to-r from-violet-600 to-fuchsia-600"
             style={{ width: `${stats.eastWestPct}%` }}
             title={`${stats.eastWest.toLocaleString()} flows`}
           />

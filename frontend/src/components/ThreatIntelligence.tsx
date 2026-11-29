@@ -406,7 +406,7 @@ const ThreatIntelligence: React.FC = () => {
       <div className="flex flex-wrap gap-2">
         <button
           onClick={exportCSV}
-          className="inline-flex items-center gap-2 px-4 py-2 rounded-xl text-sm font-semibold text-white bg-gradient-to-r from-violet-500 to-fuchsia-500 hover:shadow-lg hover:shadow-violet-500/30 transition"
+          className="inline-flex items-center gap-2 px-4 py-2 rounded-xl text-sm font-semibold text-white bg-gradient-to-r from-violet-600 to-fuchsia-600 hover:shadow-lg hover:shadow-violet-500/30 transition"
         >
           Export CSV
         </button>
@@ -437,7 +437,7 @@ const ThreatIntelligence: React.FC = () => {
           <div className="relative">
             <div className="flex items-center justify-between">
               <h3 className="text-sm font-semibold text-slate-500 uppercase tracking-wide">Total Threats</h3>
-              <div className="w-9 h-9 rounded-xl bg-gradient-to-br from-violet-500 to-fuchsia-500 text-white flex items-center justify-center shadow">
+              <div className="w-9 h-9 rounded-xl bg-gradient-to-br from-violet-600 to-fuchsia-600 text-white flex items-center justify-center shadow">
                 <svg className="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
                   <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M13 10V3L4 14h7v7l9-11h-7z" />
                 </svg>

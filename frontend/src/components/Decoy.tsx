@@ -769,7 +769,7 @@ const FeedFilters: React.FC<{
             onClick={() => setProtocolFilter(p)}
             className={`px-2.5 py-1 rounded-full text-[11px] font-semibold ring-1 transition ${
               protocolFilter === p
-                ? 'bg-gradient-to-r from-violet-500 to-fuchsia-500 text-white ring-transparent'
+                ? 'bg-gradient-to-r from-violet-600 to-fuchsia-600 text-white ring-transparent'
                 : 'bg-white text-slate-600 ring-slate-200 hover:bg-slate-50'
             }`}
           >
@@ -844,7 +844,7 @@ const AttackerHeader: React.FC<{ engagement: Engagement }> = ({ engagement }) =>
     <div className="bg-white rounded-2xl ring-1 ring-slate-200/70 shadow-sm p-5">
       <div className="flex flex-col lg:flex-row lg:items-center lg:justify-between gap-4">
         <div className="flex items-center gap-4 min-w-0">
-          <div className={`w-12 h-12 rounded-xl flex items-center justify-center text-white bg-gradient-to-br from-violet-500 to-fuchsia-500`}>
+          <div className={`w-12 h-12 rounded-xl flex items-center justify-center text-white bg-gradient-to-br from-violet-600 to-fuchsia-600`}>
             <Icon.Target />
           </div>
           <div className="min-w-0">

@@ -239,7 +239,7 @@ const MiniMetric: React.FC<{ metric: HmiMetric }> = ({ metric }) => {
       </div>
       <div className="h-1 rounded-full bg-slate-100 overflow-hidden">
         <div
-          className={`h-full transition-all ${metric.alarming ? 'bg-rose-500' : 'bg-gradient-to-r from-violet-500 to-fuchsia-500'}`}
+          className={`h-full transition-all ${metric.alarming ? 'bg-rose-500' : 'bg-gradient-to-r from-violet-600 to-fuchsia-600'}`}
           style={{ width: `${pct}%` }}
         />
       </div>

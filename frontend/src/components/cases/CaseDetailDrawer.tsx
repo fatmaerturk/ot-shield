@@ -415,7 +415,7 @@ const AssignCard: React.FC<{ c: CaseDTO; onChanged: () => void }> = ({ c, onChan
       {!editing ? (
         c.assigneeName ? (
           <div className="flex items-center gap-2">
-            <span className="w-8 h-8 rounded-full bg-gradient-to-br from-violet-500 to-fuchsia-500 text-white flex items-center justify-center text-xs font-bold">
+            <span className="w-8 h-8 rounded-full bg-gradient-to-br from-violet-600 to-fuchsia-600 text-white flex items-center justify-center text-xs font-bold">
               {initials(c.assigneeName)}
             </span>
             <span className="text-sm font-medium text-slate-800">{c.assigneeName}</span>

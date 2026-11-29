@@ -280,7 +280,7 @@ const Cases: React.FC = () => {
                     <td className="py-3 pr-3">
                       {c.assigneeName ? (
                         <span className="inline-flex items-center gap-2">
-                          <span className="w-6 h-6 rounded-full bg-gradient-to-br from-violet-500 to-fuchsia-500 text-white text-[10px] flex items-center justify-center font-bold">
+                          <span className="w-6 h-6 rounded-full bg-gradient-to-br from-violet-600 to-fuchsia-600 text-white text-[10px] flex items-center justify-center font-bold">
                             {initials(c.assigneeName)}
                           </span>
                           <span className="text-slate-700">{c.assigneeName}</span>

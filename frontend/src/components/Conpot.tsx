@@ -433,7 +433,7 @@ const Conpot: React.FC = () => {
       {/* No data banner */}
       {!hasAnyData && (
         <div className="bg-white rounded-2xl ring-1 ring-slate-200/70 shadow-sm p-10 text-center">
-          <div className="w-14 h-14 mx-auto mb-4 rounded-2xl bg-gradient-to-br from-violet-500 to-fuchsia-500 text-white flex items-center justify-center shadow-lg shadow-violet-500/30">
+          <div className="w-14 h-14 mx-auto mb-4 rounded-2xl bg-gradient-to-br from-violet-600 to-fuchsia-600 text-white flex items-center justify-center shadow-lg shadow-violet-500/30">
             <svg className="w-7 h-7" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path strokeLinecap="round" strokeLinejoin="round" strokeWidth={1.8} d="M13 10V3L4 14h7v7l9-11h-7z" /></svg>
           </div>
           <h3 className="text-lg font-semibold text-slate-900">Waiting for decoy telemetry</h3>
@@ -685,7 +685,7 @@ const Conpot: React.FC = () => {
               </div>
               <div className="mt-5 h-2 bg-slate-100 rounded-full overflow-hidden">
                 <div
-                  className="h-full bg-gradient-to-r from-violet-500 to-fuchsia-500 rounded-full transition-all duration-500"
+                  className="h-full bg-gradient-to-r from-violet-600 to-fuchsia-600 rounded-full transition-all duration-500"
                   style={{ width: `${Math.min(100, blockEffectiveness)}%` }}
                 />
               </div>
@@ -1014,7 +1014,7 @@ const Conpot: React.FC = () => {
                             <td className="px-6 py-3 whitespace-nowrap">
                               <div className="flex items-center gap-2">
                                 <div className="w-28 h-1.5 bg-slate-100 rounded-full overflow-hidden">
-                                  <div className="h-full bg-gradient-to-r from-violet-500 to-fuchsia-500 rounded-full" style={{ width: `${pct}%` }} />
+                                  <div className="h-full bg-gradient-to-r from-violet-600 to-fuchsia-600 rounded-full" style={{ width: `${pct}%` }} />
                                 </div>
                                 <span className="text-xs text-slate-500 w-10 text-right">{pct}%</span>
                               </div>

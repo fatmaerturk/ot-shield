@@ -93,7 +93,7 @@ const OutboundIntelFeed: React.FC = () => {
         <Panel title="Publish & subscribe" subtitle={loading ? 'Loading live feed…' : `Live feed · updated ${fmt(summary?.lastUpdated ?? null)} · formats: ${(summary?.formats ?? []).join(', ')}`} icon={<Icon.Network className="w-4 h-4" />}>
           <div className="flex flex-wrap items-center gap-3">
             <button onClick={downloadStix} disabled={downloading}
-              className="px-4 py-2 text-sm font-semibold text-white rounded-lg bg-gradient-to-r from-violet-500 to-fuchsia-500 hover:shadow-md transition disabled:opacity-50">
+              className="px-4 py-2 text-sm font-semibold text-white rounded-lg bg-gradient-to-r from-violet-600 to-fuchsia-600 hover:shadow-md transition disabled:opacity-50">
               {downloading ? 'Building bundle...' : 'Download STIX 2.1 bundle'}
             </button>
             <div className="flex items-center gap-2 rounded-lg ring-1 ring-slate-200 bg-slate-50 px-3 py-2 text-xs font-mono text-slate-600 min-w-0">
