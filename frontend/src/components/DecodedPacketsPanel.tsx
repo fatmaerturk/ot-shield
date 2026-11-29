@@ -56,15 +56,15 @@ const FieldRow: React.FC<{ k: string; v: string }> = ({ k, v }) => {
   const bad = isFlag && truthy(v);
   if (k === 'value_hex') {
     return (
-      <tr className="odd:bg-white even:bg-slate-50/60">
-        <td className="py-1.5 px-3 text-slate-500 align-top whitespace-nowrap w-[38%]">{label(k)}</td>
+      <tr className="odd:bg-[#160D24] even:bg-[#1C1230]">
+        <td className="py-1.5 px-3 text-slate-400 align-top whitespace-nowrap w-[38%]">{label(k)}</td>
         <td className="py-1.5 px-3"><code className="text-[11px] font-mono text-slate-800 break-all bg-slate-900/90 text-slate-100 rounded px-1.5 py-0.5">{fmtHex(v)}</code></td>
       </tr>
     );
   }
   return (
-    <tr className="odd:bg-white even:bg-slate-50/60">
-      <td className="py-1.5 px-3 text-slate-500 align-top whitespace-nowrap w-[38%]">{label(k)}</td>
+    <tr className="odd:bg-[#160D24] even:bg-[#1C1230]">
+      <td className="py-1.5 px-3 text-slate-400 align-top whitespace-nowrap w-[38%]">{label(k)}</td>
       <td className={`py-1.5 px-3 font-mono break-all ${bad ? 'text-rose-600 font-semibold' : 'text-slate-800'}`}>
         {String(v)}{bad ? ' ⚠' : ''}
       </td>
