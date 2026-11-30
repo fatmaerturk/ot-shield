@@ -53,6 +53,18 @@ public class DpiService {
         return events.map(e -> DpiEventDTO.fromEntity(e, false));
     }
 
+    /**
+     * Latest events (optionally one protocol), newest first, WITHOUT a total
+     * count. Backs the live "Decoded packets" feed, which polls frequently but
+     * only renders the rows - so paying for a {@code COUNT(*)} over millions of
+     * {@code dpi_events} on every poll was pure waste. Capped for safety.
+     */
+    public List<DpiEventDTO> recent(String protocol, int limit) {
+        int cap = Math.max(1, Math.min(limit, 500));
+        return repository.findRecent(emptyToNull(protocol), PageRequest.of(0, cap))
+                .stream().map(e -> DpiEventDTO.fromEntity(e, false)).toList();
+    }
+
     public Optional<DpiEventDTO> findById(String id) {
         return repository.findById(id).map(e -> DpiEventDTO.fromEntity(e, true));
     }
@@ -104,13 +116,26 @@ public class DpiService {
         return rows.stream().map(DpiService::toConnectionDTO).toList();
     }
 
+    // The protocol-chip list is a GROUP BY over the whole dpi_events table
+    // (millions of rows). The UI polls it every 15s but it changes only when a
+    // brand-new protocol is ingested, so a short TTL cache turns most polls into
+    // a no-op instead of a repeated full scan. Volatile ref swapped atomically.
+    private static final long PROTOCOL_CACHE_TTL_MS = 60_000L;
+    private volatile List<java.util.Map<String, Object>> protocolCache = null;
+    private volatile long protocolCacheAt = 0L;
+
     /**
      * Distinct protocols in the whole DPI stream with event counts, busiest
      * first. Lets the UI offer every ingested protocol as a filter chip even
-     * when the latest page of rows is dominated by one protocol.
+     * when the latest page of rows is dominated by one protocol. Cached for
+     * {@value #PROTOCOL_CACHE_TTL_MS} ms (see note above).
      */
     public List<java.util.Map<String, Object>> protocolCounts() {
-        return repository.protocolCounts().stream()
+        List<java.util.Map<String, Object>> cached = protocolCache;
+        if (cached != null && (System.currentTimeMillis() - protocolCacheAt) < PROTOCOL_CACHE_TTL_MS) {
+            return cached;
+        }
+        List<java.util.Map<String, Object>> fresh = repository.protocolCounts().stream()
                 .map(r -> {
                     java.util.Map<String, Object> m = new java.util.LinkedHashMap<>();
                     m.put("protocol", asString(r, 0));
@@ -118,6 +143,9 @@ public class DpiService {
                     return m;
                 })
                 .toList();
+        protocolCache = fresh;
+        protocolCacheAt = System.currentTimeMillis();
+        return fresh;
     }
 
     private static ObservedConnectionDTO toConnectionDTO(Object[] row) {

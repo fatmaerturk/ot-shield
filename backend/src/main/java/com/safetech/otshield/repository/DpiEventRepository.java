@@ -68,6 +68,21 @@ public interface DpiEventRepository extends JpaRepository<DpiEvent, String> {
             Pageable pageable
     );
 
+    /**
+     * Latest events (optionally one protocol), newest first, with NO total
+     * count. Returning a {@link List} instead of a {@link Page} skips Spring
+     * Data's {@code COUNT(*)} companion query, which on a multi-million-row
+     * {@code dpi_events} table is a full index scan (~hundreds of ms) the live
+     * "Decoded packets" feed polls every few seconds but never uses. The LIMIT
+     * comes from the {@link Pageable}; the ORDER BY rides {@code idx_dpi_events_time}.
+     */
+    @Query("""
+            SELECT e FROM DpiEvent e
+            WHERE (CAST(:protocol AS string) IS NULL OR e.protocol = :protocol)
+            ORDER BY e.eventTime DESC
+            """)
+    List<DpiEvent> findRecent(@Param("protocol") String protocol, Pageable pageable);
+
     // --- Aggregations -------------------------------------------------------
 
     /**

@@ -111,6 +111,18 @@ export const dpiService = {
     return res.data;
   },
 
+  /**
+   * Latest events, newest first, WITHOUT a total count - the fast sibling of
+   * {@link search} for the live "Decoded packets" feed. The backend skips the
+   * Spring Data `COUNT(*)` over millions of rows, so this is cheap to poll.
+   */
+  async recent(params: { limit?: number; protocol?: string } = {}): Promise<DpiEvent[]> {
+    const res = await api.get<DpiEvent[]>('/api/dpi/events/recent', {
+      params: clean(params as Record<string, unknown>),
+    });
+    return res.data;
+  },
+
   /** Single-event detail, including full dpiFieldsJson for the UI modal. */
   async getById(id: string): Promise<DpiEvent> {
     const res = await api.get<DpiEvent>(`/api/dpi/events/${encodeURIComponent(id)}`);

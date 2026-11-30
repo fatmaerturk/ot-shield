@@ -155,8 +155,8 @@ const DecodedPacketsPanel: React.FC = () => {
 
   const refresh = useCallback(async () => {
     try {
-      const page = await dpiService.search({ size: 120, protocol: protocol === 'ALL' ? undefined : protocol });
-      setEvents(page.content);
+      const rows = await dpiService.recent({ limit: 120, protocol: protocol === 'ALL' ? undefined : protocol });
+      setEvents(rows);
       setError(null);
     } catch (err) {
       setError(err instanceof Error ? err.message : 'Failed to load decoded packets');

@@ -61,6 +61,20 @@ public class DpiController {
         return ResponseEntity.ok(result);
     }
 
+    /**
+     * Latest DPI events (optionally one protocol), newest first, WITHOUT a total
+     * count - the count-free sibling of {@link #searchEvents}. Backs the live
+     * "Decoded packets" feed, which polls frequently but only renders rows, so
+     * it must not pay for a {@code COUNT(*)} over millions of events each poll.
+     */
+    @GetMapping("/events/recent")
+    public ResponseEntity<List<DpiEventDTO>> recentEvents(
+            @RequestParam(required = false) String protocol,
+            @RequestParam(defaultValue = "120") int limit
+    ) {
+        return ResponseEntity.ok(dpiService.recent(protocol, limit));
+    }
+
     @GetMapping("/events/{id}")
     public ResponseEntity<DpiEventDTO> getEvent(@PathVariable String id) {
         Optional<DpiEventDTO> event = dpiService.findById(id);
