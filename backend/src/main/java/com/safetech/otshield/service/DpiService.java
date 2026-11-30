@@ -29,6 +29,7 @@ import java.util.Optional;
 public class DpiService {
 
     private final DpiEventRepository repository;
+    private final DpiSummaryService summaryService;
 
     // ------------------------------------------------------------------
     // List / search
@@ -106,61 +107,36 @@ public class DpiService {
      */
     private static final int MAX_OBSERVED_CONNECTIONS = 2000;
 
-    // The full-baseline observedConnections query (no time window) is a GROUP BY
-    // over the whole dpi_events table (millions of rows) - ~2.2s even warm - and
-    // backs the Network Topology page load + its 30s live poll. The edges are
-    // structural and change slowly, so the unbounded (from==null && to==null)
-    // case is cached briefly. Time-windowed calls ride idx_dpi_events_time and
-    // stay fast, so they are never cached.
-    private static final long OBSERVED_CONN_CACHE_TTL_MS = 60_000L;
-    private volatile List<ObservedConnectionDTO> observedConnCache = null;
-    private volatile int observedConnCacheLimit = -1;
-    private volatile long observedConnCacheAt = 0L;
-
     public List<ObservedConnectionDTO> observedConnections(LocalDateTime from, LocalDateTime to) {
         return observedConnections(from, to, MAX_OBSERVED_CONNECTIONS);
     }
 
     public List<ObservedConnectionDTO> observedConnections(LocalDateTime from, LocalDateTime to, int limit) {
         int capped = (limit <= 0 || limit > MAX_OBSERVED_CONNECTIONS) ? MAX_OBSERVED_CONNECTIONS : limit;
-        boolean fullBaseline = (from == null && to == null);
-        if (fullBaseline) {
-            List<ObservedConnectionDTO> cached = observedConnCache;
-            if (cached != null && observedConnCacheLimit == capped
-                    && (System.currentTimeMillis() - observedConnCacheAt) < OBSERVED_CONN_CACHE_TTL_MS) {
-                return cached;
-            }
+        // The unbounded baseline (Network Topology page load + 30s live poll) is
+        // served from the dpi_connection_summary rollup - a few hundred rows -
+        // instead of a multi-second GROUP BY over the whole dpi_events table.
+        // Time-windowed calls (live scrubber) ride idx_dpi_events_time and stay
+        // fast, so they still hit dpi_events directly.
+        if (from == null && to == null && summaryService.isReady()) {
+            return summaryService.connections(capped);
         }
         List<Object[]> rows = repository.observedConnections(from, to, PageRequest.of(0, capped));
-        List<ObservedConnectionDTO> result = rows.stream().map(DpiService::toConnectionDTO).toList();
-        if (fullBaseline) {
-            observedConnCache = result;
-            observedConnCacheLimit = capped;
-            observedConnCacheAt = System.currentTimeMillis();
-        }
-        return result;
+        return rows.stream().map(DpiService::toConnectionDTO).toList();
     }
-
-    // The protocol-chip list is a GROUP BY over the whole dpi_events table
-    // (millions of rows). The UI polls it every 15s but it changes only when a
-    // brand-new protocol is ingested, so a short TTL cache turns most polls into
-    // a no-op instead of a repeated full scan. Volatile ref swapped atomically.
-    private static final long PROTOCOL_CACHE_TTL_MS = 60_000L;
-    private volatile List<java.util.Map<String, Object>> protocolCache = null;
-    private volatile long protocolCacheAt = 0L;
 
     /**
      * Distinct protocols in the whole DPI stream with event counts, busiest
      * first. Lets the UI offer every ingested protocol as a filter chip even
-     * when the latest page of rows is dominated by one protocol. Cached for
-     * {@value #PROTOCOL_CACHE_TTL_MS} ms (see note above).
+     * when the latest page of rows is dominated by one protocol. Derived from
+     * the {@code dpi_connection_summary} rollup (instant); falls back to the
+     * live GROUP BY over {@code dpi_events} only until the rollup is first built.
      */
     public List<java.util.Map<String, Object>> protocolCounts() {
-        List<java.util.Map<String, Object>> cached = protocolCache;
-        if (cached != null && (System.currentTimeMillis() - protocolCacheAt) < PROTOCOL_CACHE_TTL_MS) {
-            return cached;
+        if (summaryService.isReady()) {
+            return summaryService.protocolCounts();
         }
-        List<java.util.Map<String, Object>> fresh = repository.protocolCounts().stream()
+        return repository.protocolCounts().stream()
                 .map(r -> {
                     java.util.Map<String, Object> m = new java.util.LinkedHashMap<>();
                     m.put("protocol", asString(r, 0));
@@ -168,9 +144,6 @@ public class DpiService {
                     return m;
                 })
                 .toList();
-        protocolCache = fresh;
-        protocolCacheAt = System.currentTimeMillis();
-        return fresh;
     }
 
     private static ObservedConnectionDTO toConnectionDTO(Object[] row) {

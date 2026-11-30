@@ -467,6 +467,21 @@ CREATE INDEX IF NOT EXISTS idx_dpi_events_protocol ON dpi_events(protocol);
 CREATE INDEX IF NOT EXISTS idx_dpi_events_function ON dpi_events(protocol, function_code);
 CREATE INDEX IF NOT EXISTS idx_dpi_events_session ON dpi_events(pcap_session_id);
 
+-- Durable rollup of dpi_events into per-(src,dst,protocol) connection stats so
+-- the Network Topology baseline edges and protocol-chip counts are served from
+-- a few hundred rows instead of a multi-second GROUP BY over the whole table.
+-- Maintained OFF the read path by DpiSummaryService (scheduled, change-guarded);
+-- also created there at boot (prod runs spring.sql.init.mode=never). Not dropped.
+CREATE TABLE IF NOT EXISTS dpi_connection_summary (
+    source_ip      VARCHAR(64) NOT NULL,
+    destination_ip VARCHAR(64) NOT NULL,
+    protocol       VARCHAR(32) NOT NULL,
+    event_count    BIGINT      NOT NULL,
+    first_seen     TIMESTAMP,
+    last_seen      TIMESTAMP,
+    PRIMARY KEY (source_ip, destination_ip, protocol)
+);
+
 -- ========================================================================
 -- Case Management (SOC investigation files)
 -- ========================================================================
