@@ -106,14 +106,39 @@ public class DpiService {
      */
     private static final int MAX_OBSERVED_CONNECTIONS = 2000;
 
+    // The full-baseline observedConnections query (no time window) is a GROUP BY
+    // over the whole dpi_events table (millions of rows) - ~2.2s even warm - and
+    // backs the Network Topology page load + its 30s live poll. The edges are
+    // structural and change slowly, so the unbounded (from==null && to==null)
+    // case is cached briefly. Time-windowed calls ride idx_dpi_events_time and
+    // stay fast, so they are never cached.
+    private static final long OBSERVED_CONN_CACHE_TTL_MS = 60_000L;
+    private volatile List<ObservedConnectionDTO> observedConnCache = null;
+    private volatile int observedConnCacheLimit = -1;
+    private volatile long observedConnCacheAt = 0L;
+
     public List<ObservedConnectionDTO> observedConnections(LocalDateTime from, LocalDateTime to) {
         return observedConnections(from, to, MAX_OBSERVED_CONNECTIONS);
     }
 
     public List<ObservedConnectionDTO> observedConnections(LocalDateTime from, LocalDateTime to, int limit) {
         int capped = (limit <= 0 || limit > MAX_OBSERVED_CONNECTIONS) ? MAX_OBSERVED_CONNECTIONS : limit;
+        boolean fullBaseline = (from == null && to == null);
+        if (fullBaseline) {
+            List<ObservedConnectionDTO> cached = observedConnCache;
+            if (cached != null && observedConnCacheLimit == capped
+                    && (System.currentTimeMillis() - observedConnCacheAt) < OBSERVED_CONN_CACHE_TTL_MS) {
+                return cached;
+            }
+        }
         List<Object[]> rows = repository.observedConnections(from, to, PageRequest.of(0, capped));
-        return rows.stream().map(DpiService::toConnectionDTO).toList();
+        List<ObservedConnectionDTO> result = rows.stream().map(DpiService::toConnectionDTO).toList();
+        if (fullBaseline) {
+            observedConnCache = result;
+            observedConnCacheLimit = capped;
+            observedConnCacheAt = System.currentTimeMillis();
+        }
+        return result;
     }
 
     // The protocol-chip list is a GROUP BY over the whole dpi_events table
