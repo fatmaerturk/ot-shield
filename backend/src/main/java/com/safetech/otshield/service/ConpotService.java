@@ -31,6 +31,15 @@ public class ConpotService {
     /** Last error message when start failed; cleared on success. */
     private volatile String lastStartError = null;
 
+    // getStatistics() hydrates the whole ~126K-row honeypot_logs table and runs
+    // ~10 breakdowns + regex over every row. The Conpot Monitor polls it every 5s,
+    // so memoize the computed result for a short window: the full recompute then
+    // runs at most ~once per TTL no matter how many viewers/tabs poll. Monitor-grade
+    // freshness (counters advance every ~TTL instead of on every poll).
+    private static final long STATS_CACHE_TTL_MS = 10_000;
+    private volatile Map<String, Object> statsCache;
+    private volatile long statsCacheAt;
+
     /** Optional: full path to Python executable if not in PATH (e.g. C:\\Python311\\python.exe). */
     @Value("${conpot.python.path:}")
     private String configuredPythonPath;
@@ -768,6 +777,11 @@ public class ConpotService {
      *   recentEvents (last 50 events from DB).
      */
     public Map<String, Object> getStatistics() {
+        long cacheNow = System.currentTimeMillis();
+        Map<String, Object> cachedStats = statsCache;
+        if (cachedStats != null && cacheNow - statsCacheAt < STATS_CACHE_TTL_MS) {
+            return cachedStats;
+        }
         Map<String, Object> stats = new HashMap<>();
         // Apply the same internal-noise filter used by /api/honeypot/stats
         // and /api/honeypot/ttp-analysis so all three endpoints agree on
@@ -912,6 +926,8 @@ public class ConpotService {
         stats.put("hourlySeries", hourlySeries);
         stats.put("recentEvents", recentEvents);
 
+        statsCache = stats;
+        statsCacheAt = cacheNow;
         return stats;
     }
     

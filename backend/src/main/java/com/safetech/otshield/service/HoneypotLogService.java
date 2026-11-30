@@ -152,10 +152,30 @@ public class HoneypotLogService {
     //  Reads
     // =========================================================================
 
-    public List<HoneypotLog> getLogs(int page, int size, String sourceIp, String protocol) {
-        List<HoneypotLog> allLogs = honeypotLogRepository.findAllByOrderByTimestampDesc().stream()
+    // The decoded, noise-filtered honeypot_logs list is the expensive part of
+    // getLogs (a full ~126K-row hydrate + filter). The Honeypot page polls getLogs
+    // every 10s only to show one page of ~50 rows, so memoize the filtered list for
+    // a short window: the DB hydrate then runs at most ~once per TTL regardless of
+    // how many viewers/tabs poll, and per-request sourceIp/protocol filtering and
+    // pagination still run on the live cached list (identical output within the TTL).
+    private static final long LOGS_CACHE_TTL_MS = 10_000;
+    private volatile List<HoneypotLog> noiseFilteredCache;
+    private volatile long noiseFilteredCacheAt;
+
+    private List<HoneypotLog> noiseFilteredRecent() {
+        long now = System.currentTimeMillis();
+        List<HoneypotLog> cached = noiseFilteredCache;
+        if (cached != null && now - noiseFilteredCacheAt < LOGS_CACHE_TTL_MS) return cached;
+        List<HoneypotLog> fresh = honeypotLogRepository.findAllByOrderByTimestampDesc().stream()
             .filter(l -> !isInternalNoise(l))
             .collect(Collectors.toList());
+        noiseFilteredCache = fresh;
+        noiseFilteredCacheAt = now;
+        return fresh;
+    }
+
+    public List<HoneypotLog> getLogs(int page, int size, String sourceIp, String protocol) {
+        List<HoneypotLog> allLogs = noiseFilteredRecent();
 
         if (sourceIp != null && !sourceIp.trim().isEmpty()) {
             allLogs = allLogs.stream()

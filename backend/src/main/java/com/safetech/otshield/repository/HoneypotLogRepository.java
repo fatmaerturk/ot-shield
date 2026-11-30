@@ -47,6 +47,11 @@ public interface HoneypotLogRepository extends JpaRepository<HoneypotLog, Long> 
      *  idx_honeypot_logs_timestamp) instead of hydrating the whole table. */
     List<HoneypotLog> findByTimestampGreaterThanEqual(LocalDateTime cutoff);
 
+    /** COUNT of rows at/after the given instant - a SQL {@code COUNT(*)} served by
+     *  idx_honeypot_logs_timestamp, so "events in the last hour"-style figures no
+     *  longer hydrate the whole table into Java just to count a recent slice. */
+    long countByTimestampGreaterThanEqual(LocalDateTime cutoff);
+
     /** Most-recent N rows (pass a PageRequest of size N), served by
      *  idx_honeypot_logs_timestamp - for "recent events" style endpoints that
      *  only need a small tail, so they stop hydrating the whole table. */

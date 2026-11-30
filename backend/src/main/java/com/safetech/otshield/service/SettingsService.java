@@ -170,11 +170,11 @@ public class SettingsService {
         t.put("ingestToken", maskToken((String) runtimeSettings.get("ingestToken")));
         t.put("ingestEnabled", configuredIngestToken != null && !configuredIngestToken.isBlank());
 
-        // Recent ingest activity proxy: count last hour honeypot rows
+        // Recent ingest activity proxy: count last hour honeypot rows. A SQL
+        // COUNT(*) over the time index - not a full-table hydrate into Java just
+        // to count a one-hour slice of the ~126K-row honeypot_logs table.
         LocalDateTime hourAgo = LocalDateTime.now().minusHours(1);
-        long lastHour = honeypotRepo.findAll().stream()
-            .filter(l -> l.getTimestamp() != null && l.getTimestamp().isAfter(hourAgo))
-            .count();
+        long lastHour = honeypotRepo.countByTimestampGreaterThanEqual(hourAgo);
         t.put("eventsLastHour", lastHour);
         t.put("totalEvents", honeypotRepo.count());
         return t;
