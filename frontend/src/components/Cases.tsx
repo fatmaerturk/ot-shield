@@ -6,13 +6,51 @@ import {
   statusTone, priorityTone, severityDot, formatDuration, ageSince,
   CreateCaseRequest, CaseCategory,
 } from '../services/caseService';
-import { PageHero, KpiCard, Panel, Icon, pageContainer, pageItem, theme, PageLoading } from './theme';
+import { PageHero, KpiCard, Panel, Icon, pageContainer, pageItem, theme } from './theme';
 import CaseDetailDrawer from './cases/CaseDetailDrawer';
 
 const STATUS_OPTIONS: Array<CaseStatus | 'ALL'> = [
   'ALL', 'NEW', 'TRIAGING', 'INVESTIGATING', 'CONTAINED', 'RESOLVED', 'FALSE_POSITIVE', 'CLOSED',
 ];
 const PRIORITY_OPTIONS: Array<CasePriority | 'ALL'> = ['ALL', 'CRITICAL', 'HIGH', 'MEDIUM', 'LOW'];
+
+// Skeleton mirroring the real layout (KPI ribbon + filters + table) so the
+// page keeps its shape while cases load, instead of a bare spinner.
+const CasesSkeleton: React.FC = () => (
+  <div className="animate-pulse" aria-hidden="true">
+    {/* KPI ribbon */}
+    <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4 mb-8">
+      {Array.from({ length: 4 }).map((_, i) => (
+        <div key={i} className="bg-white rounded-2xl p-5 ring-1 ring-slate-200/70 shadow-sm">
+          <div className="h-3 w-20 bg-slate-200 rounded mb-3" />
+          <div className="h-8 w-14 bg-slate-200 rounded-md" />
+        </div>
+      ))}
+    </div>
+    {/* Filters panel */}
+    <div className="bg-white rounded-2xl ring-1 ring-slate-200/70 shadow-sm p-5 mb-6">
+      <div className="flex flex-wrap gap-2 mb-4">
+        {Array.from({ length: 5 }).map((_, i) => (
+          <div key={i} className="h-7 w-24 bg-slate-200 rounded-full" />
+        ))}
+      </div>
+      <div className="flex flex-wrap gap-2 items-center">
+        {Array.from({ length: 5 }).map((_, i) => (
+          <div key={i} className="h-6 w-16 bg-slate-200 rounded-lg" />
+        ))}
+        <div className="h-9 w-full sm:w-80 bg-slate-200 rounded-xl sm:ml-auto" />
+      </div>
+    </div>
+    {/* Table */}
+    <div className="bg-white rounded-2xl ring-1 ring-slate-200/70 shadow-sm p-5 space-y-2">
+      <div className="h-4 w-28 bg-slate-200 rounded mb-4" />
+      <div className="h-6 w-full bg-slate-200 rounded mb-1" />
+      {Array.from({ length: 8 }).map((_, i) => (
+        <div key={i} className="h-11 w-full bg-slate-200 rounded" />
+      ))}
+    </div>
+  </div>
+);
 
 const Cases: React.FC = () => {
   const [cases, setCases] = useState<CaseDTO[]>([]);
@@ -98,10 +136,41 @@ const Cases: React.FC = () => {
     ];
   }, [stats]);
 
+  const hero = (
+    <PageHero
+      eyebrow="CASE MANAGEMENT"
+      icon={<Icon.Layers className="w-4 h-4" />}
+      title="Incident & Case Management"
+      subtitle="Every correlated alert, IOC, and response action - one investigation file. Track MTTR, keep timelines, close the loop."
+      actions={
+        <div className="flex gap-3">
+          <button
+            onClick={() => void refresh()}
+            className="px-4 py-2 rounded-xl bg-white/10 hover:bg-white/20 ring-1 ring-white/20 text-sm font-medium backdrop-blur-sm flex items-center gap-2 transition"
+          >
+            <Icon.Refresh className="w-4 h-4" /> Refresh
+          </button>
+          <button
+            onClick={() => setShowNew(true)}
+            className="px-4 py-2 rounded-xl bg-white text-violet-700 hover:bg-violet-50 text-sm font-semibold flex items-center gap-2 shadow-lg transition"
+          >
+            <Icon.Bolt className="w-4 h-4" /> New Case
+          </button>
+        </div>
+      }
+      stats={stats ? [
+        { label: 'Total cases', value: stats.total },
+        { label: 'Open now', value: stats.open },
+        { label: 'Contained', value: stats.contained },
+      ] : undefined}
+    />
+  );
+
   if (loading) {
     return (
       <div className="min-h-screen p-6 md:p-8" style={{ background: theme.pageBackground }}>
-        <PageLoading label="Loading cases…" />
+        {hero}
+        <CasesSkeleton />
       </div>
     );
   }
@@ -112,33 +181,7 @@ const Cases: React.FC = () => {
       style={{ background: theme.pageBackground }}
       variants={pageContainer} initial="hidden" animate="visible"
     >
-      <PageHero
-        eyebrow="CASE MANAGEMENT"
-        icon={<Icon.Layers className="w-4 h-4" />}
-        title="Incident & Case Management"
-        subtitle="Every correlated alert, IOC, and response action - one investigation file. Track MTTR, keep timelines, close the loop."
-        actions={
-          <div className="flex gap-3">
-            <button
-              onClick={() => void refresh()}
-              className="px-4 py-2 rounded-xl bg-white/10 hover:bg-white/20 ring-1 ring-white/20 text-sm font-medium backdrop-blur-sm flex items-center gap-2 transition"
-            >
-              <Icon.Refresh className="w-4 h-4" /> Refresh
-            </button>
-            <button
-              onClick={() => setShowNew(true)}
-              className="px-4 py-2 rounded-xl bg-white text-violet-700 hover:bg-violet-50 text-sm font-semibold flex items-center gap-2 shadow-lg transition"
-            >
-              <Icon.Bolt className="w-4 h-4" /> New Case
-            </button>
-          </div>
-        }
-        stats={stats ? [
-          { label: 'Total cases', value: stats.total },
-          { label: 'Open now', value: stats.open },
-          { label: 'Contained', value: stats.contained },
-        ] : undefined}
-      />
+      {hero}
 
       {/* KPI ribbon */}
       <motion.div variants={pageItem} className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4 mb-8">
