@@ -214,6 +214,20 @@ public class AnomalyController {
         return ResponseEntity.ok(anomalies);
     }
 
+    /**
+     * All anomalies the DPI engine raised for one uploaded capture, scoped by the
+     * {@code pcap_session} the parser assigned. The dashboard calls this right
+     * after an upload finishes so the Indicators of Attack tab shows the real
+     * protocol anomalies (IEC104 / Modbus / S7 rare function codes, unauthorized
+     * writes, scans, critical control commands) detected in that capture.
+     */
+    @GetMapping("/by-pcap-session/{sessionId}")
+    public ResponseEntity<List<AnomalyDTO>> getAnomaliesByPcapSession(@PathVariable String sessionId) {
+        log.debug("Fetching anomalies for pcap session: {}", sessionId);
+        List<AnomalyDTO> anomalies = anomalyService.getAnomaliesByPcapSession(sessionId);
+        return ResponseEntity.ok(anomalies);
+    }
+
     @GetMapping("/unresolved")
     public ResponseEntity<List<AnomalyDTO>> getUnresolvedAnomalies(
             @RequestParam(defaultValue = "10") int limit) {

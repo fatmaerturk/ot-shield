@@ -156,6 +156,53 @@ const mapIOAToMitre = (ioa: IOA): IOA => {
   return ioa;
 };
 
+// Shape of the AnomalyDTO the backend DPI rule engine persists and returns from
+// /api/anomalies/by-pcap-session/{id}. Only the fields the IOA tab needs.
+interface BackendAnomaly {
+  id?: string;
+  title?: string;
+  description?: string;
+  severity?: string;          // CRITICAL | HIGH | MEDIUM | LOW | INFO
+  sourceIp?: string;
+  destinationIp?: string;
+  protocol?: string;
+  evidence?: string;
+  mitreTactic?: string;
+  mitreTechnique?: string;
+  mitreId?: string;
+  detectedAt?: string;
+  createdAt?: string;
+}
+
+// Map a real DPI-engine anomaly (IEC104 / Modbus / S7 protocol anomalies,
+// unauthorized writes, scans, critical control commands) onto the IOA shape the
+// Indicators of Attack tab renders. These are behaviour-based detections the
+// raw-packet heuristics in detectIOAs() cannot produce (function-code
+// baselining, write bursts, external→OT, …), so without this the flagship OT
+// protocols surfaced zero indicators.
+const anomalyToIOA = (a: BackendAnomaly): IOA => {
+  const sev = (a.severity || '').toString().toLowerCase();
+  const severity: IOA['severity'] =
+    sev === 'critical' ? 'critical' :
+    sev === 'high' ? 'high' :
+    sev === 'medium' ? 'medium' :
+    'low'; // LOW and INFO both render as low-severity indicators
+  return {
+    id: a.id || `dpi-anomaly-${a.detectedAt || a.createdAt || ''}-${a.sourceIp || ''}-${Math.random().toString(36).substr(2, 9)}`,
+    type: a.title || 'Protocol anomaly',
+    description: a.description || '',
+    severity,
+    timestamp: a.detectedAt || a.createdAt || new Date().toISOString(),
+    sourceIp: a.sourceIp || '',
+    destinationIp: a.destinationIp || '',
+    evidence: a.evidence || '',
+    protocol: a.protocol,
+    mitreTactic: a.mitreTactic,
+    mitreTechnique: a.mitreTechnique,
+    mitreId: a.mitreId,
+  };
+};
+
 // First, let's define the correct type for activeTab
 type TabType = 'analysis' | 'live' | 'ioa' | 'mitre' | 'dpi'; // 'dpi' tab added for Phase 3
 
@@ -583,7 +630,31 @@ const Dashboard: React.FC = () => {
               console.warn('Could not load parsed sample for dashboard cards:', resultErr);
               setPacketInfos([]);
             }
-            setIOAs([]);
+            // Surface the REAL DPI-engine anomalies raised for this capture
+            // (IEC104 / Modbus / S7 protocol anomalies, unauthorized writes,
+            // scans, critical control commands) in the Indicators of Attack tab.
+            // Scoped to this upload via its pcap session id. The raw-packet
+            // heuristics in detectIOAs() run separately over the preview sample
+            // and are merged in below, so both network-level and ICS-protocol
+            // indicators appear together.
+            try {
+              if (s.pcapSessionId) {
+                const anomRes = await api.get<BackendAnomaly[]>(
+                  `/api/anomalies/by-pcap-session/${encodeURIComponent(s.pcapSessionId)}`,
+                  { timeout: 30000 }
+                );
+                const engineIoas = Array.isArray(anomRes.data) ? anomRes.data.map(anomalyToIOA) : [];
+                setIOAs((prev) => {
+                  const seen = new Set(engineIoas.map((i) => i.id));
+                  return [...engineIoas, ...prev.filter((i) => !seen.has(i.id))];
+                });
+              } else {
+                setIOAs([]);
+              }
+            } catch (anomErr) {
+              console.warn('Could not load DPI anomalies for IOA tab:', anomErr);
+              setIOAs([]);
+            }
             setUploadStatus(msg);
             setUploadCompleted(true);
             setTopoReloadKey(k => k + 1);   // refetch topology with the new edges

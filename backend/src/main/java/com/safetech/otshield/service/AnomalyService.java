@@ -22,6 +22,7 @@ import org.springframework.transaction.annotation.Transactional;
 
 import java.time.LocalDateTime;
 import java.util.ArrayList;
+import java.util.Comparator;
 import java.util.HashSet;
 import java.util.LinkedHashSet;
 import java.util.List;
@@ -375,6 +376,27 @@ public class AnomalyService {
         Pageable pageable = PageRequest.of(0, limit, Sort.by("detectedAt").descending());
         return anomalyRepository.findRecentAnomalies(pageable)
                 .stream()
+                .map(anomalyMapper::toDto)
+                .collect(Collectors.toList());
+    }
+
+    /**
+     * All anomalies the DPI rule engine raised for ONE pcap upload, newest/most
+     * severe first. Scoped via the {@code pcap_session:<id>} indicator every DPI
+     * rule stamps on its output (see {@code RareFunctionCodeRule} et al.), so the
+     * Indicators-of-Attack tab can surface the real protocol anomalies (IEC104 /
+     * Modbus / S7 rare function codes, unauthorized writes, scans, critical
+     * control commands) for the capture the analyst just uploaded - detections
+     * the raw-packet heuristics in the UI cannot produce. Sorted by risk score so
+     * the highest-impact finding leads.
+     */
+    public List<AnomalyDTO> getAnomaliesByPcapSession(String pcapSessionId) {
+        if (pcapSessionId == null || pcapSessionId.isBlank()) return List.of();
+        log.debug("Fetching anomalies for pcap session: {}", pcapSessionId);
+        return anomalyRepository.findByIndicator("pcap_session:" + pcapSessionId)
+                .stream()
+                .sorted(Comparator.comparingDouble(
+                        (Anomaly a) -> a.getRiskScore() == null ? 0.0 : a.getRiskScore()).reversed())
                 .map(anomalyMapper::toDto)
                 .collect(Collectors.toList());
     }
