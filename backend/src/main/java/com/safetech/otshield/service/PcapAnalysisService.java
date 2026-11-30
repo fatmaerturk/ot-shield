@@ -170,6 +170,15 @@ public class PcapAnalysisService {
     @Autowired(required = false)
     private DpiAnomalyRuleEngine dpiAnomalyRuleEngine;
 
+    /**
+     * Optional. After an upload's DPI events are persisted we ask the connection
+     * rollup to refresh so new topology edges / protocols appear promptly
+     * (within seconds) instead of waiting for the next scheduled tick. The call
+     * is non-blocking and best-effort.
+     */
+    @Autowired(required = false)
+    private DpiSummaryService dpiSummaryService;
+
     /** Last pcap-session id produced by {@link #analyzePcapFile(String)}. */
     private volatile String lastPcapSessionId;
 
@@ -367,6 +376,13 @@ public class PcapAnalysisService {
         // All windows are persisted - now evaluate anomaly rules once over the
         // whole session (instead of per window, which starved the DB pool).
         runRuleEngineForSession(pcapSessionId);
+
+        // Refresh the connection rollup so this upload's new edges/protocols show
+        // up on Topology within seconds, not at the next 60s scheduled tick.
+        // Non-blocking (runs on the rollup's own worker); never fails the upload.
+        if (dpiSummaryService != null) {
+            try { dpiSummaryService.requestRefresh(); } catch (Exception ignore) { /* best-effort */ }
+        }
 
         this.lastPcapSessionId = pcapSessionId;
         if (progress != null) {

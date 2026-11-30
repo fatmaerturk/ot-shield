@@ -2,6 +2,7 @@ package com.safetech.otshield.service;
 
 import com.safetech.otshield.dto.ObservedConnectionDTO;
 import jakarta.annotation.PostConstruct;
+import jakarta.annotation.PreDestroy;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.scheduling.annotation.Scheduled;
@@ -13,6 +14,9 @@ import java.time.LocalDateTime;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.concurrent.ExecutorService;
+import java.util.concurrent.Executors;
+import java.util.concurrent.atomic.AtomicBoolean;
 
 /**
  * Durable rollup of {@code dpi_events} into per-(source, destination, protocol)
@@ -45,6 +49,18 @@ public class DpiSummaryService {
     // scheduled ticks find it unchanged and skip the expensive GROUP BY.
     private volatile long lastBuiltCount = -1L;
 
+    // All rebuilds run OFF the request/boot/scheduler threads on this single
+    // worker, so the ~2.3s GROUP BY never blocks app startup or the shared task
+    // scheduler. `pending` coalesces a burst of requests into at most one queued
+    // rebuild beyond the one in flight.
+    private final ExecutorService builder =
+        Executors.newSingleThreadExecutor(r -> {
+            Thread t = new Thread(r, "dpi-summary-builder");
+            t.setDaemon(true);
+            return t;
+        });
+    private final AtomicBoolean pending = new AtomicBoolean(false);
+
     public DpiSummaryService(JdbcTemplate jdbc) {
         this.jdbc = jdbc;
     }
@@ -52,21 +68,43 @@ public class DpiSummaryService {
     @PostConstruct
     void init() {
         try {
-            ensureTable();
-            refreshIfChanged();
+            ensureTable();           // fast (CREATE TABLE IF NOT EXISTS) - safe to block boot
         } catch (Exception e) {
-            log.warn("[dpi-summary] initial build failed; topology falls back to the live GROUP BY", e);
+            log.warn("[dpi-summary] could not create the rollup table; topology falls back to the live GROUP BY", e);
+        }
+        requestRefresh();            // initial backfill runs in the background, not on the boot thread
+    }
+
+    /** Safety-net keep-fresh. Non-blocking: hands off to the builder thread. */
+    @Scheduled(fixedDelayString = "60000", initialDelayString = "15000")
+    public void scheduledRefresh() {
+        requestRefresh();
+    }
+
+    /**
+     * Ask for a rebuild (e.g. right after a pcap ingest) without blocking the
+     * caller. Coalesced and serialized on the builder thread; the COUNT guard in
+     * {@link #refreshIfChanged()} makes a redundant request a cheap no-op.
+     */
+    public void requestRefresh() {
+        if (!pending.compareAndSet(false, true)) return;   // a rebuild is already queued
+        try {
+            builder.submit(() -> {
+                pending.set(false);                        // let the next request queue while we run
+                try {
+                    refreshIfChanged();
+                } catch (Exception e) {
+                    log.debug("[dpi-summary] refresh failed: {}", e.getMessage());
+                }
+            });
+        } catch (RuntimeException e) {                      // executor shutting down
+            pending.set(false);
         }
     }
 
-    /** Keep the rollup fresh in the background. Cheap guard; rebuild only on change. */
-    @Scheduled(fixedDelayString = "60000", initialDelayString = "60000")
-    public void scheduledRefresh() {
-        try {
-            refreshIfChanged();
-        } catch (Exception e) {
-            log.debug("[dpi-summary] scheduled refresh skipped: {}", e.getMessage());
-        }
+    @PreDestroy
+    void shutdown() {
+        builder.shutdownNow();
     }
 
     private void ensureTable() {
