@@ -466,6 +466,9 @@ CREATE INDEX IF NOT EXISTS idx_dpi_events_src_dst ON dpi_events(source_ip, desti
 CREATE INDEX IF NOT EXISTS idx_dpi_events_protocol ON dpi_events(protocol);
 CREATE INDEX IF NOT EXISTS idx_dpi_events_function ON dpi_events(protocol, function_code);
 CREATE INDEX IF NOT EXISTS idx_dpi_events_session ON dpi_events(pcap_session_id);
+-- Backs the "Decoded packets" feed, which shows most-recently-DECODED first
+-- (created_at = ingest time, not event_time = historical pcap capture time).
+CREATE INDEX IF NOT EXISTS idx_dpi_events_created ON dpi_events(created_at DESC NULLS LAST, event_time DESC);
 
 -- Durable rollup of dpi_events into per-(src,dst,protocol) connection stats so
 -- the Network Topology baseline edges and protocol-chip counts are served from

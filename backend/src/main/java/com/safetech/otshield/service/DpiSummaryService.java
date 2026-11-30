@@ -73,6 +73,29 @@ public class DpiSummaryService {
             log.warn("[dpi-summary] could not create the rollup table; topology falls back to the live GROUP BY", e);
         }
         requestRefresh();            // initial backfill runs in the background, not on the boot thread
+        // Building an index over ~2.3M dpi_events rows takes seconds, so do it on
+        // the builder thread, never on the boot thread.
+        builder.submit(this::ensureEventIndexes);
+    }
+
+    /**
+     * Ensure the index backing the "most recently decoded" packet feed exists.
+     * The feed orders by {@code created_at DESC NULLS LAST, event_time DESC} and
+     * polls every few seconds; without this index that is a full scan + top-N
+     * sort over the whole table on each poll. Created in application code (not
+     * schema.sql) because production runs {@code spring.sql.init.mode=never}.
+     * Runs off the boot thread; the feed just falls back to a sort until it lands.
+     */
+    private void ensureEventIndexes() {
+        try {
+            jdbc.execute(
+                "CREATE INDEX IF NOT EXISTS idx_dpi_events_created " +
+                "ON dpi_events (created_at DESC NULLS LAST, event_time DESC)");
+            log.info("[dpi-summary] ensured idx_dpi_events_created (decoded-packets feed)");
+        } catch (Exception e) {
+            log.warn("[dpi-summary] could not create idx_dpi_events_created; the decoded-packets feed falls back to a sort: {}",
+                    e.getMessage());
+        }
     }
 
     /** Safety-net keep-fresh. Non-blocking: hands off to the builder thread. */

@@ -69,17 +69,27 @@ public interface DpiEventRepository extends JpaRepository<DpiEvent, String> {
     );
 
     /**
-     * Latest events (optionally one protocol), newest first, with NO total
-     * count. Returning a {@link List} instead of a {@link Page} skips Spring
-     * Data's {@code COUNT(*)} companion query, which on a multi-million-row
-     * {@code dpi_events} table is a full index scan (~hundreds of ms) the live
-     * "Decoded packets" feed polls every few seconds but never uses. The LIMIT
-     * comes from the {@link Pageable}; the ORDER BY rides {@code idx_dpi_events_time}.
+     * Latest events (optionally one protocol), <b>most recently decoded first</b>,
+     * with NO total count. Returning a {@link List} instead of a {@link Page}
+     * skips Spring Data's {@code COUNT(*)} companion query, which on a
+     * multi-million-row {@code dpi_events} table is a full index scan
+     * (~hundreds of ms) the live "Decoded packets" feed polls every few seconds
+     * but never uses. The LIMIT comes from the {@link Pageable}.
+     *
+     * <p><b>Order by {@code createdAt}, not {@code eventTime}.</b> {@code eventTime}
+     * is the packet's capture timestamp inside the pcap, which for an uploaded
+     * capture is historical - so ordering by it buries a freshly decoded pcap
+     * under older uploads whose packets happen to carry newer capture times, and
+     * the "en son çözümlenen pcap" never appears at the top. {@code createdAt} is
+     * the ingest/decode time, so newest-decoded sorts first. {@code NULLS LAST}
+     * guards legacy rows written before the column existed; the {@code eventTime}
+     * tie-break keeps one upload's packets in capture order. Rides
+     * {@code idx_dpi_events_created} (created by {@code DpiSummaryService}).
      */
     @Query("""
             SELECT e FROM DpiEvent e
             WHERE (CAST(:protocol AS string) IS NULL OR e.protocol = :protocol)
-            ORDER BY e.eventTime DESC
+            ORDER BY e.createdAt DESC NULLS LAST, e.eventTime DESC
             """)
     List<DpiEvent> findRecent(@Param("protocol") String protocol, Pageable pageable);
 
