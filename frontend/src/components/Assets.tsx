@@ -4169,10 +4169,22 @@ const Assets: React.FC = () => {
   const renderTabContent = () => {
     if (isLoading) {
       return (
-        <div className="flex items-center justify-center p-8">
-          <div className="text-center">
-            <div className="inline-block animate-spin rounded-full h-12 w-12 border-b-2 border-blue-600 mb-4" />
-            <p className="text-gray-600 text-lg">Loading assets from backend…</p>
+        <div className="animate-pulse p-2" aria-label="Loading assets">
+          {/* Stat tiles */}
+          <div className="grid grid-cols-2 sm:grid-cols-4 gap-4 mb-6">
+            {Array.from({ length: 4 }).map((_, i) => (
+              <div key={i} className="bg-white rounded-2xl p-5 ring-1 ring-slate-200/70 shadow-sm">
+                <div className="h-3 w-20 bg-slate-200 rounded mb-3" />
+                <div className="h-8 w-14 bg-slate-200 rounded-md" />
+              </div>
+            ))}
+          </div>
+          {/* Asset rows */}
+          <div className="bg-white rounded-2xl ring-1 ring-slate-200/70 shadow-sm p-5 space-y-2">
+            <div className="h-6 w-full bg-slate-200 rounded mb-1" />
+            {Array.from({ length: 10 }).map((_, i) => (
+              <div key={i} className="h-12 w-full bg-slate-200 rounded" />
+            ))}
           </div>
         </div>
       );

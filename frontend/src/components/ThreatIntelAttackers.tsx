@@ -9,7 +9,7 @@ import AttackerList from './threatintel/AttackerList';
 import TtpMatrixCanvas from './threatintel/TtpMatrixCanvas';
 import CampaignPanel from './threatintel/CampaignPanel';
 import IocExportDrawer from './threatintel/IocExportDrawer';
-import { Icon, PageHero, PageLoading } from './theme';
+import { Icon, PageHero } from './theme';
 
 const ThreatIntelAttackers: React.FC = () => {
   const [attackers, setAttackers] = useState<AttackerIntelSummary[]>([]);
@@ -221,7 +221,19 @@ const ThreatIntelAttackers: React.FC = () => {
               </span>
             </div>
             {loadingList
-              ? <PageLoading label="Loading attackers…" />
+              ? (
+                <div className="animate-pulse space-y-2 pt-1" aria-label="Loading attackers">
+                  {Array.from({ length: 10 }).map((_, i) => (
+                    <div key={i} className="flex items-center gap-2 p-2 rounded-lg ring-1 ring-slate-100">
+                      <div className="h-8 w-8 rounded-full bg-slate-200 flex-shrink-0" />
+                      <div className="flex-1 space-y-1.5">
+                        <div className="h-3 w-24 bg-slate-200 rounded" />
+                        <div className="h-2.5 w-16 bg-slate-200 rounded" />
+                      </div>
+                    </div>
+                  ))}
+                </div>
+              )
               : <AttackerList items={attackers} selectedIp={selectedIp} onSelect={setSelectedIp} />
             }
           </div>

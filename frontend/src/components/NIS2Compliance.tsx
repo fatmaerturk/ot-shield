@@ -1,5 +1,6 @@
 import React, { useEffect, useMemo, useState } from 'react';
 import { motion, AnimatePresence, Variants } from 'framer-motion';
+import { PageSkeleton } from './theme';
 
 // =====================================================================
 // NIS2 Directive (EU 2022/2555) Compliance Page
@@ -184,13 +185,22 @@ const NIS2Compliance: React.FC = () => {
 
   if (loading) {
     return (
-      <div className="bg-white rounded-2xl ring-1 ring-slate-200/70 shadow-sm p-10 text-center">
-        <motion.div
-          animate={{ rotate: 360 }}
-          transition={{ duration: 1.2, repeat: Infinity, ease: 'linear' }}
-          className="w-12 h-12 mx-auto mb-3 rounded-full border-4 border-violet-200 border-t-violet-600"
-        />
-        <p className="text-sm text-slate-500">Loading NIS2 compliance posture…</p>
+      <div className="space-y-6">
+        {/* Static hero placeholder - keeps the page shape while posture loads */}
+        <div
+          className="relative overflow-hidden rounded-2xl p-8 md:p-10 text-white"
+          style={{ background: 'linear-gradient(135deg, #0A0711 0%, #150C26 52%, #1E1036 100%)' }}
+        >
+          <div className="absolute -top-20 -right-20 w-72 h-72 rounded-full bg-fuchsia-500/20 blur-3xl" />
+          <div className="inline-flex items-center gap-2 px-3 py-1 rounded-full bg-white/10 ring-1 ring-white/20 text-xs font-semibold tracking-wider backdrop-blur-sm mb-4">
+            EU 2022/2555 · NIS2 DIRECTIVE
+          </div>
+          <h1 className="text-3xl md:text-4xl font-bold leading-tight">NIS2 Compliance Posture</h1>
+          <p className="mt-2 text-sm text-violet-100/70">
+            Live posture computed from honeypot telemetry, alerts, and incident timelines.
+          </p>
+        </div>
+        <PageSkeleton tiles={4} panels={2} rows={6} />
       </div>
     );
   }

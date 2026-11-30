@@ -309,20 +309,24 @@ const TTPIntelTab: React.FC = () => {
 
   if (loading) {
     return (
-      <div className="bg-white rounded-2xl ring-1 ring-slate-200/70 shadow-sm p-10 text-center overflow-hidden">
-        <motion.div
-          animate={{ rotate: 360 }}
-          transition={{ duration: 1.2, repeat: Infinity, ease: 'linear' }}
-          className="w-12 h-12 mx-auto mb-3 rounded-full border-4 border-violet-200 border-t-violet-600"
-        />
-        <motion.p
-          initial={{ opacity: 0 }}
-          animate={{ opacity: [0.4, 1, 0.4] }}
-          transition={{ duration: 1.6, repeat: Infinity }}
-          className="text-sm text-slate-500"
-        >
-          Computing TTP analysis…
-        </motion.p>
+      <div className="space-y-5 animate-pulse" aria-label="Computing TTP analysis">
+        <div className="grid grid-cols-2 md:grid-cols-4 gap-3">
+          {Array.from({ length: 4 }).map((_, i) => (
+            <div key={i} className="bg-white rounded-2xl p-5 ring-1 ring-slate-200/70 shadow-sm">
+              <div className="h-3 w-20 bg-slate-200 rounded mb-3" />
+              <div className="h-7 w-12 bg-slate-200 rounded-md" />
+            </div>
+          ))}
+        </div>
+        <div className="grid grid-cols-1 lg:grid-cols-2 gap-4">
+          {Array.from({ length: 2 }).map((_, i) => (
+            <div key={i} className="bg-white rounded-2xl p-5 ring-1 ring-slate-200/70 shadow-sm">
+              <div className="h-4 w-40 bg-slate-200 rounded mb-2" />
+              <div className="h-3 w-52 bg-slate-200 rounded mb-5" />
+              <div className="h-44 bg-slate-200 rounded-lg" />
+            </div>
+          ))}
+        </div>
       </div>
     );
   }

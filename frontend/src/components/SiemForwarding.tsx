@@ -4,7 +4,7 @@ import {
   siemService, SiemConfig, SiemStats, SiemTestResult,
   SiemProtocol, SiemFormat, SiemSeverity,
 } from '../services/siemService';
-import { PageHero, Panel, Icon, pageContainer, pageItem } from './theme';
+import { PageHero, Panel, Icon, pageContainer, pageItem, PageSkeleton } from './theme';
 
 function fmt(ts: string | null): string {
   if (!ts) return '-';
@@ -87,7 +87,17 @@ const SiemForwarding: React.FC = () => {
   };
 
   if (loading) {
-    return <div className="flex items-center justify-center min-h-[60vh]"><div className="animate-spin rounded-full h-12 w-12 border-4 border-violet-200 border-t-violet-600" /></div>;
+    return (
+      <motion.div variants={pageContainer} initial="hidden" animate="visible" className="space-y-6">
+        <PageHero
+          eyebrow="RESPOND · SIEM INTEGRATION"
+          title="SIEM Event Forwarding"
+          subtitle="Push OTShield's deception breaches and OT anomalies into the SIEM you already run - Splunk, QRadar, Microsoft Sentinel, Wazuh - as standard syslog or CEF."
+          icon={<Icon.Network className="w-6 h-6" />}
+        />
+        <PageSkeleton tiles={0} panels={2} rows={6} />
+      </motion.div>
+    );
   }
   if (error || !config) {
     return <div className="flex items-center justify-center min-h-[60vh]"><div className="rounded-xl bg-rose-50 ring-1 ring-rose-200 text-rose-700 px-6 py-4 font-medium">{error || 'No data'}</div></div>;

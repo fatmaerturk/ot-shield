@@ -3,7 +3,7 @@ import { motion } from 'framer-motion';
 import {
   iec62443Service, IecPosture, IecFR, IecRequirement, IecStatus,
 } from '../services/iec62443Service';
-import { PageHero, KpiCard, Panel, Icon, pageContainer, pageItem } from './theme';
+import { PageHero, KpiCard, Panel, Icon, pageContainer, pageItem, PageSkeleton } from './theme';
 
 // ---------- status visuals ----------
 const STATUS_TONE: Record<IecStatus, string> = {
@@ -75,9 +75,15 @@ const IEC62443Compliance: React.FC = () => {
 
   if (loading) {
     return (
-      <div className="flex items-center justify-center min-h-[60vh]">
-        <div className="animate-spin rounded-full h-12 w-12 border-4 border-violet-200 border-t-violet-600" />
-      </div>
+      <motion.div variants={pageContainer} initial="hidden" animate="visible" className="space-y-6">
+        <PageHero
+          eyebrow="GOVERN · IACS SECURITY"
+          title="ISA/IEC 62443-3-3 Compliance"
+          subtitle="System security requirements & security levels, derived live from real platform telemetry."
+          icon={<Icon.Lock className="w-6 h-6" />}
+        />
+        <PageSkeleton tiles={0} panels={2} rows={6} />
+      </motion.div>
     );
   }
   if (error || !posture) {

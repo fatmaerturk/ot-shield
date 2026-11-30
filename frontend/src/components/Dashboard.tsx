@@ -3174,10 +3174,12 @@ const PurdueFlowWidget: React.FC<{ stats: { eastWest: number; northSouth: number
 };
 
 const ChartLoading: React.FC = () => (
-  <div className="flex items-center justify-center h-full">
-    <div className="text-center text-slate-400">
-      <div className="animate-spin rounded-full h-8 w-8 border-b-2 border-violet-500 mx-auto mb-2" />
-      <p className="text-xs">Processing data…</p>
+  <div className="h-full w-full p-3 animate-pulse" aria-label="Loading chart">
+    <div className="h-3 w-28 bg-slate-200 rounded mb-4" />
+    <div className="flex items-end gap-2 h-[calc(100%-2rem)]">
+      {[55, 80, 40, 70, 90, 50, 65, 35].map((h, i) => (
+        <div key={i} className="flex-1 bg-slate-200 rounded-t" style={{ height: `${h}%` }} />
+      ))}
     </div>
   </div>
 );

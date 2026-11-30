@@ -203,6 +203,50 @@ export const PageLoading: React.FC<{ label?: string }> = ({ label = 'Loading…'
   </div>
 );
 
+/* ---------- Page skeleton: a layout-shaped placeholder shown while data loads.
+ * Mirrors the common page shape (a KPI/stat ribbon, a couple of content panels
+ * and an optional table) so a page keeps its structure instead of collapsing to
+ * a bare spinner. Tunable per page via props; sits under the page's own hero. --- */
+export const PageSkeleton: React.FC<{
+  tiles?: number;        // stat/KPI tiles in the top ribbon (0 to hide)
+  panels?: number;       // large content/chart panels below the ribbon
+  table?: boolean;       // show a table block
+  rows?: number;         // table rows
+}> = ({ tiles = 4, panels = 2, table = true, rows = 8 }) => (
+  <div className="animate-pulse" role="status" aria-live="polite" aria-label="Loading">
+    {tiles > 0 && (
+      <div className="grid grid-cols-2 sm:grid-cols-2 lg:grid-cols-4 gap-4 mb-8">
+        {Array.from({ length: tiles }).map((_, i) => (
+          <div key={i} className="bg-white rounded-2xl p-5 ring-1 ring-slate-200/70 shadow-sm">
+            <div className="h-3 w-20 bg-slate-200 rounded mb-3" />
+            <div className="h-8 w-14 bg-slate-200 rounded-md" />
+          </div>
+        ))}
+      </div>
+    )}
+    {panels > 0 && (
+      <div className={`grid grid-cols-1 ${panels > 1 ? 'lg:grid-cols-2' : ''} gap-4 mb-8`}>
+        {Array.from({ length: panels }).map((_, i) => (
+          <div key={i} className="bg-white rounded-2xl p-5 ring-1 ring-slate-200/70 shadow-sm">
+            <div className="h-4 w-44 bg-slate-200 rounded mb-2" />
+            <div className="h-3 w-56 bg-slate-200 rounded mb-5" />
+            <div className="h-48 bg-slate-200 rounded-lg" />
+          </div>
+        ))}
+      </div>
+    )}
+    {table && (
+      <div className="bg-white rounded-2xl ring-1 ring-slate-200/70 shadow-sm p-5 space-y-2">
+        <div className="h-4 w-28 bg-slate-200 rounded mb-4" />
+        <div className="h-6 w-full bg-slate-200 rounded mb-1" />
+        {Array.from({ length: rows }).map((_, i) => (
+          <div key={i} className="h-11 w-full bg-slate-200 rounded" />
+        ))}
+      </div>
+    )}
+  </div>
+);
+
 /* ---------- Page hero: violet gradient with optional actions ---------- */
 export const PageHero: React.FC<{
   eyebrow?: string;
