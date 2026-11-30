@@ -137,7 +137,7 @@ const TripwireAlarmsBanner: React.FC = () => {
               <p className="text-xs text-slate-400">No recent tripwire events in the last 30-event window.</p>
             )}
             {tripwireEvents.map((e) => (
-              <div key={e.id} className="flex items-center gap-2 px-3 py-2 rounded-lg bg-white/70 ring-1 ring-rose-200/50">
+              <div key={e.id} className="flex items-center gap-2 px-3 py-2 rounded-lg bg-white ring-1 ring-rose-200/50">
                 <span className="w-1.5 h-1.5 rounded-full bg-rose-500 animate-pulse flex-shrink-0" />
                 <span className="text-[10px] font-semibold uppercase tracking-wider text-rose-700 bg-rose-50 ring-1 ring-rose-200 px-1.5 py-0.5 rounded">
                   {e.protocol || 'TCP'}
@@ -163,7 +163,7 @@ const TripwireAlarmsBanner: React.FC = () => {
               const max = Math.max(1, ...Object.values(siteBreakdown));
               const pct = Math.round((count / max) * 100);
               return (
-                <div key={site} className="px-3 py-2 rounded-lg bg-white/70 ring-1 ring-rose-200/50">
+                <div key={site} className="px-3 py-2 rounded-lg bg-white ring-1 ring-rose-200/50">
                   <div className="flex items-center justify-between mb-1">
                     <span className="text-xs font-mono font-semibold text-slate-700 truncate">{site}</span>
                     <span className="text-xs font-bold text-rose-600 tabular-nums">{count}</span>
