@@ -1,10 +1,13 @@
 package com.safetech.otshield.service;
 
+import com.safetech.otshield.model.AppSetting;
 import com.safetech.otshield.model.AuditLog;
+import com.safetech.otshield.repository.AppSettingRepository;
 import com.safetech.otshield.repository.AuditLogRepository;
 import com.safetech.otshield.repository.HoneypotLogRepository;
 import com.safetech.otshield.repository.AlertRepository;
 import com.safetech.otshield.repository.UserRepository;
+import com.fasterxml.jackson.databind.ObjectMapper;
 import jakarta.annotation.PostConstruct;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.core.env.Environment;
@@ -32,6 +35,11 @@ public class SettingsService {
     private final HoneypotLogRepository honeypotRepo;
     private final AlertRepository alertRepo;
     private final UserRepository userRepo;
+    private final AppSettingRepository settingsRepo;
+    private final ObjectMapper json = new ObjectMapper();
+
+    /** Derived from env, never persisted (surfaced read-only; rotated via the .env). */
+    private static final String DERIVED_INGEST_TOKEN = "ingestToken";
 
     @Value("${honeypot.ingest.token:}")
     private String configuredIngestToken;
@@ -49,11 +57,13 @@ public class SettingsService {
                            HoneypotLogRepository honeypotRepo,
                            AlertRepository alertRepo,
                            UserRepository userRepo,
+                           AppSettingRepository settingsRepo,
                            Environment environment) {
         this.auditRepo = auditRepo;
         this.honeypotRepo = honeypotRepo;
         this.alertRepo = alertRepo;
         this.userRepo = userRepo;
+        this.settingsRepo = settingsRepo;
         this.environment = environment;
 
         // Defaults. The ingest token is NOT hardcoded here - it is populated from
@@ -79,7 +89,20 @@ public class SettingsService {
      */
     @PostConstruct
     void init() {
-        runtimeSettings.put("ingestToken", configuredIngestToken == null ? "" : configuredIngestToken);
+        // Load persisted settings over the in-code defaults so operator changes
+        // survive restarts. Done before ingestToken so a stale persisted token
+        // (if any legacy row exists) can never shadow the real env-derived value.
+        try {
+            for (AppSetting s : settingsRepo.findAll()) {
+                if (DERIVED_INGEST_TOKEN.equals(s.getKey())) continue;   // never load a derived value
+                try {
+                    runtimeSettings.put(s.getKey(), json.readValue(s.getValue(), Object.class));
+                } catch (Exception ignored) { /* skip a malformed row, keep the default */ }
+            }
+        } catch (Exception ignored) { /* table missing on first boot before migrate: keep defaults */ }
+
+        // ingestToken is ALWAYS the configured env value, never persisted.
+        runtimeSettings.put(DERIVED_INGEST_TOKEN, configuredIngestToken == null ? "" : configuredIngestToken);
     }
 
     // ───────────────────────────────────────────────────────────
@@ -95,6 +118,7 @@ public class SettingsService {
             Object oldVal = runtimeSettings.get(e.getKey());
             if (!Objects.equals(oldVal, e.getValue())) {
                 runtimeSettings.put(e.getKey(), e.getValue());
+                persist(e.getKey(), e.getValue());   // write through so it survives restart
                 changed.put(e.getKey(), Map.of("from", oldVal == null ? "" : oldVal, "to", e.getValue()));
             }
         }
@@ -104,6 +128,21 @@ public class SettingsService {
                 "settings", null, sourceIp, "SUCCESS");
         }
         return runtimeSettings;
+    }
+
+    /**
+     * Persist one setting (JSON-encoded so scalar types round-trip). The
+     * env-derived ingest token is never written. Best-effort: a failure leaves
+     * the in-memory value in force for this process.
+     */
+    private void persist(String key, Object value) {
+        if (DERIVED_INGEST_TOKEN.equals(key)) return;
+        try {
+            AppSetting row = settingsRepo.findById(key).orElseGet(() -> new AppSetting(key, null));
+            row.setValue(json.writeValueAsString(value));
+            row.setUpdatedAt(LocalDateTime.now());
+            settingsRepo.save(row);
+        } catch (Exception ignored) { /* best-effort persistence */ }
     }
 
     // ───────────────────────────────────────────────────────────

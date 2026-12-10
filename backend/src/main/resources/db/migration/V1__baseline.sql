@@ -890,4 +890,11 @@ CREATE TABLE IF NOT EXISTS honeytoken_trip (
 );
 CREATE INDEX IF NOT EXISTS idx_honeytoken_trip_ts ON honeytoken_trip (ts DESC);
 
+-- Persisted runtime settings (also delivered to live DBs as V2__app_settings.sql).
+CREATE TABLE IF NOT EXISTS app_settings (
+    setting_key  VARCHAR(100) PRIMARY KEY,
+    value        TEXT,
+    updated_at   TIMESTAMP
+);
+
 -- Other tables (e.g., user_groups, etc.) follow...
