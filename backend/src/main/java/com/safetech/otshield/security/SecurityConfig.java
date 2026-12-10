@@ -57,17 +57,29 @@ public class SecurityConfig {
             //                          stateless JWT auth is not restored on that
             //                          async dispatch, so requiring auth here yields
             //                          an AccessDenied on completion. Keep it open.
-            //   /api/upload            pcap upload flow (kept open for now)
-            //   /pcap, /ws             streaming / websocket surfaces
+            //   /ws                    browser WebSocket streams - the WebSocket API
+            //                          cannot set an Authorization header, so these
+            //                          cannot carry the JWT. They are instead gated by
+            //                          a strict origin allowlist in WebSocketConfig
+            //                          (only the SOC's own origin), which blocks
+            //                          cross-site WS. Kept permitAll at the HTTP layer.
+            //
+            // NOTE: /api/upload/** and /pcap/** are NO LONGER public. The pcap
+            // upload (incl. its status/result polling) and the capture-interface
+            // listing are all driven by the browser via the JWT-bearing axios
+            // client, so requiring auth does not change the UI flow - it just closes
+            // the unauthenticated 2GB-upload / resource-exhaustion hole. A machine
+            // sensor that pushes captures must authenticate (see span_sensor.py's
+            // SENSOR_TOKEN hook); wiring that credential is part of the live-ingestion
+            // work.
             .requestMatchers(
                 "/error",
                 "/api/health",          // unauthenticated liveness/readiness probe
                 "/api/auth/**",
-                "/api/upload/**",
                 "/api/honeypot/**",
                 "/api/honeytoken/hit/**",
                 "/api/assistant/**",
-                "/pcap/**", "/ws/**", "/pcap/interfaces", "/pcap/pcap-interfaces"
+                "/ws/**"
             )
             .permitAll()
             // Read-only operational surfaces: any authenticated user (VIEWER and up).
