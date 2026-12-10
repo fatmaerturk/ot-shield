@@ -43,6 +43,10 @@ services:
       DB_PASSWORD: ${DB_PASSWORD}
       JWT_SECRET: ${JWT_SECRET}
       HONEYPOT_INGEST_TOKEN: ${HONEYPOT_INGEST_TOKEN}
+      # Machine auth for the SPAN sensor's pcap uploads (/api/upload/**). Optional
+      # - unset means no sensor token is accepted (browser JWT upload still works).
+      # Set the SAME value as the sensor's SENSOR_TOKEN env.
+      SENSOR_INGEST_TOKEN: ${SENSOR_INGEST_TOKEN:-}
       # External IP-reputation keys, held server-side only (never in the browser
       # bundle). Optional - unset disables enrichment (UI shows N/A). Blank
       # defaults so a deploy without them still starts.

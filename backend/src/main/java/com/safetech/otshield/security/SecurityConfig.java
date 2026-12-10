@@ -28,6 +28,7 @@ import java.util.Arrays;
 public class SecurityConfig {
 
     private final JwtAuthenticationFilter jwtAuthFilter;
+    private final SensorTokenAuthFilter sensorTokenAuthFilter;
     private final CustomUserDetailsService userDetailsService;
 
     // Comma-separated CORS allowed origins. Dev default is localhost; prod sets
@@ -120,7 +121,11 @@ public class SecurityConfig {
             .sessionCreationPolicy(SessionCreationPolicy.STATELESS)
             .and()
             .authenticationProvider(authenticationProvider())
-            .addFilterBefore(jwtAuthFilter, UsernamePasswordAuthenticationFilter.class);
+            .addFilterBefore(jwtAuthFilter, UsernamePasswordAuthenticationFilter.class)
+            // Machine auth for the SPAN sensor on /api/upload/** - runs before the
+            // JWT filter (which only sets auth when the context is empty, so a
+            // sensor authenticated here is preserved).
+            .addFilterBefore(sensorTokenAuthFilter, JwtAuthenticationFilter.class);
 
         return http.build();
     }

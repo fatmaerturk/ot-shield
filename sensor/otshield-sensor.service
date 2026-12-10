@@ -1,0 +1,47 @@
+# OT-Shield SPAN Sensor - systemd unit
+# ---------------------------------------------------------------------------
+# Install (Linux sensor box on the SPAN/mirror port):
+#   sudo mkdir -p /opt/otshield/sensor
+#   sudo cp span_sensor.py /opt/otshield/sensor/
+#   sudo cp otshield-sensor.service /etc/systemd/system/
+#   sudo mkdir -p /etc/otshield
+#   sudo nano /etc/otshield/sensor.env         # fill in the values (see below)
+#   sudo chmod 600 /etc/otshield/sensor.env    # token is a secret
+#   sudo systemctl daemon-reload
+#   sudo systemctl enable --now otshield-sensor
+#   journalctl -u otshield-sensor -f           # watch it capture + upload
+#
+# /etc/otshield/sensor.env  (referenced below) must define, one KEY=VALUE per line:
+#   OTSHIELD_URL=https://soc.<customer>        # the SOC base URL (no trailing slash)
+#   IFACE=eth0                                 # the mirror NIC
+#   SENSOR_TOKEN=<the SENSOR_INGEST_TOKEN set on the backend .env>
+#   SENSOR_ID=plant-a-span-01                  # optional label shown in Ingestion
+#   ROTATE_SECONDS=60                          # optional (near-real-time window)
+# Generate the token once per deployment (same value on backend + sensor):
+#   openssl rand -base64 36
+# ---------------------------------------------------------------------------
+[Unit]
+Description=OT-Shield SPAN Sensor (rolling pcap capture -> /api/upload/pcap)
+After=network-online.target
+Wants=network-online.target
+
+[Service]
+Type=simple
+# Secrets and per-box config live here, not in the unit (keep the unit in git,
+# the env file out of it). systemd ignores the file quietly if it is absent.
+EnvironmentFile=-/etc/otshield/sensor.env
+ExecStart=/usr/bin/python3 /opt/otshield/sensor/span_sensor.py
+Restart=always
+RestartSec=5
+# Raw capture needs privilege; a SPAN box is single-purpose so root is acceptable.
+# To drop privileges instead, grant cap_net_raw to the capture tool and run as a
+# dedicated user.
+User=root
+# Basic hardening.
+NoNewPrivileges=true
+ProtectSystem=strict
+ReadWritePaths=/opt/otshield/sensor/spool
+ProtectHome=true
+
+[Install]
+WantedBy=multi-user.target
