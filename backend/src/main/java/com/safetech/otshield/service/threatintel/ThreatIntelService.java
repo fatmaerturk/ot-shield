@@ -78,10 +78,14 @@ public class ThreatIntelService {
 
     private final com.safetech.otshield.service.IpAnonymityService ipAnonymityService;
 
+    private final com.safetech.otshield.service.integration.SiemForwarderService siemForwarder;
+
     public ThreatIntelService(DecoyService decoyService,
-                              com.safetech.otshield.service.IpAnonymityService ipAnonymityService) {
+                              com.safetech.otshield.service.IpAnonymityService ipAnonymityService,
+                              com.safetech.otshield.service.integration.SiemForwarderService siemForwarder) {
         this.decoyService = decoyService;
         this.ipAnonymityService = ipAnonymityService;
+        this.siemForwarder = siemForwarder;
     }
 
     // ---------- Public API ----------
@@ -266,19 +270,67 @@ public class ThreatIntelService {
         return r;
     }
 
-    /** Mock push to external intel platform. */
+    /**
+     * Push IOCs (the selected attacker IPs) to an external platform. Truthful - no
+     * fabricated success:
+     * <ul>
+     *   <li><b>SIEM</b> - really dispatches each IP as a CEF/syslog IOC event via
+     *       {@link com.safetech.otshield.service.integration.SiemForwarderService}
+     *       when forwarding is enabled and a host is configured; otherwise reports
+     *       FAILED and says to enable it. The result count is what actually went
+     *       out.</li>
+     *   <li><b>TAXII / MISP</b> - OTShield has no configured transport for these,
+     *       so it does NOT claim a push. It returns UNSUPPORTED and points the
+     *       analyst at the STIX export to upload manually. Nothing is sent.</li>
+     * </ul>
+     */
     public IntelPushResultDTO push(IntelPushRequest req) {
         IntelPushResultDTO r = new IntelPushResultDTO();
         r.setId("push-" + UUID.randomUUID().toString().substring(0, 8));
-        r.setTarget(req.getTarget() == null ? "SIEM" : req.getTarget());
-        r.setStatus("ACCEPTED");
+        String target = (req.getTarget() == null ? "SIEM" : req.getTarget()).toUpperCase(Locale.ROOT);
+        r.setTarget(target);
         r.setPushedAt(Instant.now());
-        int n = req.getAttackerIps() == null ? 0 : req.getAttackerIps().size();
-        r.setPushedIocs(n);
-        r.setExternalRef(r.getTarget().toLowerCase(Locale.ROOT) + "-event-" + (1000 + new Random().nextInt(9000)));
-        r.setMessage("Pushed " + n + " IOC(s) to " + r.getTarget()
-            + (req.getEndpoint() == null ? "" : " (" + req.getEndpoint() + ")"));
+        List<String> ips = req.getAttackerIps() == null ? List.of() : req.getAttackerIps();
+
+        if ("SIEM".equals(target)) {
+            if (!siemForwarder.isDispatchReady()) {
+                r.setStatus("FAILED");
+                r.setPushedIocs(0);
+                r.setMessage("SIEM forwarding is not enabled or no host is configured. "
+                    + "Turn it on (set host/port) on the SIEM Forwarding page, then retry.");
+                return r;
+            }
+            int dispatched = siemForwarder.forwardIocs(ips, req.getReason(), currentActor());
+            r.setStatus(dispatched > 0 ? "ACCEPTED" : "FAILED");
+            r.setPushedIocs(dispatched);
+            r.setExternalRef(siemForwarder.target());
+            if (dispatched == ips.size()) {
+                r.setMessage("Dispatched " + dispatched + " IOC(s) as CEF/syslog to " + siemForwarder.target() + ".");
+            } else {
+                r.setMessage("Dispatched " + dispatched + " of " + ips.size() + " IOC(s) to " + siemForwarder.target()
+                    + ". The rest were dropped below the configured min-severity or the send failed - check the SIEM Forwarding page.");
+            }
+            return r;
+        }
+
+        // TAXII / MISP: no configured transport. Be honest - do NOT fake a push.
+        r.setStatus("UNSUPPORTED");
+        r.setPushedIocs(0);
+        r.setMessage(target + " push is not configured on this deployment. Use \"Export IOCs\" (STIX) "
+            + "and upload the bundle to your " + target + " server, or configure a " + target
+            + " endpoint. No data was sent.");
         return r;
+    }
+
+    /** Best-effort current username for audit, or null if unauthenticated. */
+    private String currentActor() {
+        try {
+            var auth = org.springframework.security.core.context.SecurityContextHolder
+                    .getContext().getAuthentication();
+            return (auth != null && auth.getName() != null) ? auth.getName() : null;
+        } catch (Exception e) {
+            return null;
+        }
     }
 
     // ---------- Helpers ----------

@@ -492,6 +492,50 @@ public class SiemForwarderService {
         return deliver(ev);
     }
 
+    /** True when forwarding is enabled AND a target host is configured. */
+    public boolean isDispatchReady() {
+        return enabled && !host.isBlank();
+    }
+
+    /** The configured target as {@code proto://host:port}, or null if unset. */
+    public String target() {
+        return host.isBlank() ? null : (protocol + "://" + host + ":" + port);
+    }
+
+    /**
+     * Forward a batch of attacker IPs as threat-intel IOC events (one CEF/syslog
+     * event per IP) to the configured SIEM. Real dispatch - no fabrication. The
+     * caller must check {@link #isDispatchReady()} first and word its result on
+     * the returned count.
+     *
+     * @return the number of IOCs actually dispatched (may be less than the input
+     *         if some fall below the min-severity threshold or a send fails).
+     */
+    public int forwardIocs(List<String> ips, String reason, String actor) {
+        if (!isDispatchReady() || ips == null || ips.isEmpty()) return 0;
+        int dispatched = 0;
+        for (String ip : ips) {
+            if (ip == null || ip.isBlank()) continue;
+            SiemEvent ev = new SiemEvent();
+            ev.category = "threat-intel";
+            ev.signatureId = "OT-IOC-EXPORT";
+            ev.name = "OTShield IOC: attacker source " + ip;
+            // IOCs come from the decoy fabric - any traffic to a decoy is hostile
+            // by definition, so these are HIGH-confidence indicators.
+            ev.severity = "HIGH";
+            ev.sourceIp = ip;
+            ev.protocol = "INTEL";
+            ev.message = (reason != null && !reason.isBlank())
+                    ? reason
+                    : "Attacker IP observed by OTShield decoy fabric";
+            ev.ts = Instant.now();
+            ev.ext.put("otIocType", "ipv4-addr");
+            if (actor != null && !actor.isBlank()) ev.ext.put("otActor", actor);
+            if (deliver(ev)) dispatched++;
+        }
+        return dispatched;
+    }
+
     private void send(String message) throws Exception {
         byte[] payload = message.getBytes(StandardCharsets.UTF_8);
         if (protocol == Protocol.UDP) {

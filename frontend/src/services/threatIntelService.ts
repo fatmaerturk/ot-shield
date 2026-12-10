@@ -113,10 +113,12 @@ export interface IntelPushRequest {
 export interface IntelPushResult {
   id: string;
   target: IntelPushTarget;
-  status: 'ACCEPTED' | 'FAILED';
+  // ACCEPTED = really dispatched; FAILED = forwarding off/unconfigured or send
+  // failed; UNSUPPORTED = no transport for this target (TAXII/MISP) - nothing sent.
+  status: 'ACCEPTED' | 'FAILED' | 'UNSUPPORTED';
   pushedAt: string;
   pushedIocs: number;
-  externalRef: string;
+  externalRef: string | null;
   message: string;
 }
 

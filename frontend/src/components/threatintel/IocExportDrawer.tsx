@@ -20,16 +20,16 @@ const FORMATS: { value: IocExportFormat; label: string; hint: string }[] = [
 ];
 
 const TARGETS: { value: IntelPushTarget; label: string; hint: string }[] = [
-  { value: 'SIEM', label: 'SIEM', hint: 'Send indicators to SIEM correlation engine' },
-  { value: 'TAXII', label: 'TAXII', hint: 'Push as STIX bundle to a TAXII 2.1 collection' },
-  { value: 'MISP', label: 'MISP', hint: 'Create a MISP event with attributes' },
+  { value: 'SIEM', label: 'SIEM', hint: 'Dispatch each IOC as a CEF/syslog event to the configured SIEM forwarder' },
+  { value: 'TAXII', label: 'TAXII', hint: 'No transport configured — export the STIX bundle and upload it to your TAXII collection' },
+  { value: 'MISP', label: 'MISP', hint: 'No transport configured — export the STIX bundle and import it into MISP' },
 ];
 
 const IocExportDrawer: React.FC<Props> = ({ open, onClose, ips }) => {
   const [format, setFormat] = useState<IocExportFormat>('STIX');
   const [target, setTarget] = useState<IntelPushTarget>('SIEM');
   const [reason, setReason] = useState('Routine intel push from OTShield decoy layer');
-  const [endpoint, setEndpoint] = useState('https://siem.internal/api/ingest');
+  const [endpoint, setEndpoint] = useState('');
   const [busy, setBusy] = useState(false);
   const [exportResult, setExportResult] = useState<IocExportResult | null>(null);
   const [pushResult, setPushResult] = useState<IntelPushResult | null>(null);
@@ -156,10 +156,11 @@ const IocExportDrawer: React.FC<Props> = ({ open, onClose, ips }) => {
               ))}
             </div>
             <label className="block mt-3">
-              <span className="text-[11px] text-slate-600 font-semibold">Endpoint</span>
+              <span className="text-[11px] text-slate-600 font-semibold">Endpoint <span className="font-normal text-slate-400">(note only — SIEM uses the configured forwarder)</span></span>
               <input
                 value={endpoint}
                 onChange={e => setEndpoint(e.target.value)}
+                placeholder="optional label for your records"
                 className="mt-0.5 w-full rounded border border-slate-300 px-2 py-1 text-[12px] font-mono"
               />
             </label>
@@ -180,13 +181,24 @@ const IocExportDrawer: React.FC<Props> = ({ open, onClose, ips }) => {
               {busy ? 'Pushing…' : `Push to ${target}`}
             </button>
             {pushResult && (
-              <div className="mt-2 rounded-lg bg-emerald-50 ring-1 ring-emerald-200 p-2">
-                <div className="text-[12px] text-emerald-800 font-semibold">
-                  ✓ {pushResult.pushedIocs} IOC(s) accepted by {pushResult.target}
+              pushResult.status === 'ACCEPTED' ? (
+                <div className="mt-2 rounded-lg bg-emerald-50 ring-1 ring-emerald-200 p-2">
+                  <div className="text-[12px] text-emerald-800 font-semibold">
+                    ✓ {pushResult.pushedIocs} IOC(s) dispatched to {pushResult.target}
+                  </div>
+                  {pushResult.externalRef && (
+                    <div className="text-[11px] text-emerald-700 mt-0.5">Target: {pushResult.externalRef}</div>
+                  )}
+                  <div className="text-[10.5px] text-slate-500 mt-0.5">{pushResult.message}</div>
                 </div>
-                <div className="text-[11px] text-emerald-700 mt-0.5">Ref: {pushResult.externalRef}</div>
-                <div className="text-[10.5px] text-slate-500 mt-0.5">{pushResult.message}</div>
-              </div>
+              ) : (
+                <div className="mt-2 rounded-lg bg-amber-50 ring-1 ring-amber-200 p-2">
+                  <div className="text-[12px] text-amber-800 font-semibold">
+                    {pushResult.status === 'UNSUPPORTED' ? 'Not sent' : 'Push failed'} — {pushResult.target}
+                  </div>
+                  <div className="text-[10.5px] text-amber-700 mt-0.5">{pushResult.message}</div>
+                </div>
+              )
             )}
           </section>
 
