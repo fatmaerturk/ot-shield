@@ -52,6 +52,13 @@
             <artifactId>h2</artifactId>
             <scope>runtime</scope>
         </dependency>
+        <!-- Flyway: reproducible schema for fresh deployments. In prod it baselines
+             the existing live DB (non-destructive) and auto-applies new migrations;
+             dev still bootstraps from the same V1 file via spring.sql.init. -->
+        <dependency>
+            <groupId>org.flywaydb</groupId>
+            <artifactId>flyway-core</artifactId>
+        </dependency>
 
         <!-- JWT -->
         <dependency>
