@@ -5,6 +5,7 @@ import com.safetech.otshield.repository.AuditLogRepository;
 import com.safetech.otshield.repository.HoneypotLogRepository;
 import com.safetech.otshield.repository.AlertRepository;
 import com.safetech.otshield.repository.UserRepository;
+import jakarta.annotation.PostConstruct;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.stereotype.Service;
 
@@ -44,9 +45,10 @@ public class SettingsService {
         this.alertRepo = alertRepo;
         this.userRepo = userRepo;
 
-        // Defaults
+        // Defaults. The ingest token is NOT hardcoded here - it is populated from
+        // the configured honeypot.ingest.token in init() below, after @Value
+        // injection (constructor runs before field injection).
         runtimeSettings.put("tunnelUrl", "https://indoor-thumbs-growing-worth.trycloudflare.com");
-        runtimeSettings.put("ingestToken", "GcZ9KY7ANmLfvob6SOWxnRBjVlEPX2uaMr805td4IHTCezyU");
         runtimeSettings.put("alertSeverityFloor", "MEDIUM");
         runtimeSettings.put("emailNotifications", false);
         runtimeSettings.put("slackWebhook", "");
@@ -55,6 +57,18 @@ public class SettingsService {
         runtimeSettings.put("language", "en");
         runtimeSettings.put("dateFormat", "ISO");
         runtimeSettings.put("defaultLanding", "/attack-intelligence");
+    }
+
+    /**
+     * Surface the ACTUAL configured ingest token (from honeypot.ingest.token /
+     * the HONEYPOT_INGEST_TOKEN env var) in the Settings API, instead of a
+     * hardcoded literal baked into the source. Runs after @Value injection.
+     * Empty when unconfigured - the UI then shows no token rather than a stale
+     * committed secret.
+     */
+    @PostConstruct
+    void init() {
+        runtimeSettings.put("ingestToken", configuredIngestToken == null ? "" : configuredIngestToken);
     }
 
     // ───────────────────────────────────────────────────────────

@@ -92,12 +92,14 @@ gcloud compute scp backend/geoip/GeoLite2-City.mmdb backend/geoip/GeoLite2-ASN.m
 ```bash
 # on the VM, in the repo root
 cp .env.prod.template .env
-# generate the two secrets:
-echo "DB_PASSWORD=$(openssl rand -base64 24)"  >> /dev/stderr
-echo "JWT_SECRET=$(openssl rand -base64 48)"   >> /dev/stderr
-nano .env      # paste those two in, save
+# generate the secrets (each deployment gets its OWN - never reuse):
+echo "DB_PASSWORD=$(openssl rand -base64 24)"          >> /dev/stderr
+echo "JWT_SECRET=$(openssl rand -base64 48)"           >> /dev/stderr
+echo "HONEYPOT_INGEST_TOKEN=$(openssl rand -base64 36)" >> /dev/stderr
+nano .env      # paste those in, save
 ```
-Leave `HONEYPOT_INGEST_TOKEN` and `REACT_APP_CARTO_KEY` as provided.
+Set `HONEYPOT_INGEST_TOKEN` to the generated value and use the SAME value as the
+forwarder's `INGEST_TOKEN` (step 7). Leave `REACT_APP_CARTO_KEY` as provided.
 
 ## 5. Migrate the database (your 34k demo data)
 
@@ -138,8 +140,8 @@ Open `http://<VM_IP>/` - the app should load with your migrated data.
 On the **Conpot VM**, restart the forwarder pointing at this VM's public base URL (no path, no tunnel):
 ```bash
 pkill -f conpot_forwarder.py
-export OTSHIELD_INGEST_URL="http://<VM_IP>"          # or https://<DOMAIN> after step 8
-export OTSHIELD_INGEST_TOKEN="GcZ9KY7ANmLfvob6SOWxnRBjVlEPX2uaMr805td4IHTCezyU"
+export INGEST_URL="http://<VM_IP>"          # or https://<DOMAIN> after step 8
+export INGEST_TOKEN="<the HONEYPOT_INGEST_TOKEN you put in .env in step 4>"
 nohup python3 ~/conpot_forwarder.py > ~/forwarder.log 2>&1 &
 sleep 2 && tail -5 ~/forwarder.log
 ```

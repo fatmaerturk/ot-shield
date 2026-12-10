@@ -11,7 +11,7 @@ Calistirma (GCP VM'de):
 
 Konfigurasyon environment variable'larla da override edilebilir:
     INGEST_URL    - Backend ingest URL'i  (default: tunnel URL)
-    INGEST_TOKEN  - Bearer token          (default: application.properties'dekiyle ayni)
+    INGEST_TOKEN  - Bearer token          (ZORUNLU; backend'in honeypot.ingest.token'i ile ayni)
     LOG_FILE      - Conpot log dosya yolu (default: /var/log/conpot/conpot.log)
     BATCH_SIZE    - Bir POST'taki max log satiri (default: 25)
     FLUSH_INTERVAL- Flush araligi (saniye)  (default: 2.0)
@@ -40,10 +40,10 @@ INGEST_URL = os.environ.get(
     "INGEST_URL",
     "https://absence-under-connections-persons.trycloudflare.com/api/honeypot/ingest",
 )
-INGEST_TOKEN = os.environ.get(
-    "INGEST_TOKEN",
-    "GcZ9KY7ANmLfvob6SOWxnRBjVlEPX2uaMr805td4IHTCezyU",
-)
+# Required from the environment - no baked-in token. Must equal the backend's
+# honeypot.ingest.token / HONEYPOT_INGEST_TOKEN for this deployment. The forwarder
+# aborts below if it is unset.
+INGEST_TOKEN = os.environ.get("INGEST_TOKEN", "")
 # Conpot Docker container'inin log'unu yazdigi tipik yollar.
 # Eger Conpot'u docker run ile -v ile mount ettiyseniz host yolunu yazin.
 LOG_FILE = os.environ.get("LOG_FILE", "/var/log/conpot/conpot.log")
@@ -263,8 +263,8 @@ def tail_and_forward(path: str) -> None:
 # ---------------------------------------------------------------------------
 def main() -> int:
     if not INGEST_TOKEN:
-        log.error("INGEST_TOKEN bos — application.properties'deki "
-                  "honeypot.ingest.token degerini env veya kod icine yazin.")
+        log.error("INGEST_TOKEN bos — bu dagitimin honeypot.ingest.token "
+                  "degerini INGEST_TOKEN env degiskenine koyun.")
         return 2
 
     # On testi: backend'e ping at, token gecerli mi?
