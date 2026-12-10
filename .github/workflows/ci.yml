@@ -1,0 +1,51 @@
+name: CI
+
+# Runs the fast, dependency-free checks on every push/PR. This does NOT deploy -
+# deployment stays a manual gcloud step and still builds with -DskipTests, so a
+# red CI never blocks a deploy; it is a signal, not a gate.
+on:
+  push:
+    branches: [ main ]
+  pull_request:
+
+jobs:
+  backend:
+    name: Backend unit tests
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '17'
+          cache: maven
+      # Pure-logic tests only (DPI rules + protocol dissectors). The one
+      # @SpringBootTest (FileControllerTest) needs a full DB-backed context and
+      # is intentionally excluded here until it has a dedicated integration profile.
+      - name: Run unit tests
+        working-directory: backend
+        run: mvn -B -ntp test -Dtest='*RuleTest,*DissectorTest' -DfailIfNoTests=false
+
+  frontend:
+    name: Frontend test + build
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '20'
+          cache: npm
+          cache-dependency-path: frontend/package-lock.json
+      - name: Install
+        working-directory: frontend
+        run: npm ci
+      - name: Test
+        working-directory: frontend
+        env:
+          CI: 'true'          # run the test suite once and exit (no watch)
+        run: npm test -- --watchAll=false
+      - name: Build
+        working-directory: frontend
+        env:
+          CI: 'false'         # don't fail the production build on lint warnings
+        run: npm run build
