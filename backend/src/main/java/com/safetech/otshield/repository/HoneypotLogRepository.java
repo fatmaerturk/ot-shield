@@ -18,6 +18,10 @@ public interface HoneypotLogRepository extends JpaRepository<HoneypotLog, Long> 
     @Query("SELECT h.protocol, COUNT(h) FROM HoneypotLog h WHERE h.protocol IS NOT NULL GROUP BY h.protocol")
     List<Object[]> countByProtocol();
 
+    /** Oldest retained event timestamp (null if none) - evidence of real retention depth. */
+    @Query("SELECT MIN(h.timestamp) FROM HoneypotLog h")
+    LocalDateTime findOldestTimestamp();
+
     /** Id-ordered tail of newly ingested hits, for real-time SIEM forwarding of
      *  internet-exposed decoy interactions (id is monotonic, immune to clock skew). */
     List<HoneypotLog> findTop500ByIdGreaterThanOrderByIdAsc(Long id);

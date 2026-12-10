@@ -47,6 +47,11 @@ services:
       # - unset means no sensor token is accepted (browser JWT upload still works).
       # Set the SAME value as the sensor's SENSOR_TOKEN env.
       SENSOR_INGEST_TOKEN: ${SENSOR_INGEST_TOKEN:-}
+      # First-admin seed (fresh deploy only). Blank password = skip seeding, which
+      # is correct for a migrated db whose admin already exists.
+      ADMIN_SEED_EMAIL: ${ADMIN_SEED_EMAIL:-admin@localhost}
+      ADMIN_SEED_NAME: ${ADMIN_SEED_NAME:-OTShield Admin}
+      ADMIN_SEED_PASSWORD: ${ADMIN_SEED_PASSWORD:-}
       # External IP-reputation keys, held server-side only (never in the browser
       # bundle). Optional - unset disables enrichment (UI shows N/A). Blank
       # defaults so a deploy without them still starts.

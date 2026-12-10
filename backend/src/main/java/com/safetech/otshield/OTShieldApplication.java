@@ -30,7 +30,8 @@ public class OTShieldApplication {
     public CommandLineRunner commandLineRunner(
             UserRepository userRepository,
             PasswordEncoder passwordEncoder,
-            @Value("${admin.seed.email:fatma.erturk@otshield.io}") String adminEmail,
+            @Value("${admin.seed.email:admin@localhost}") String adminEmail,
+            @Value("${admin.seed.name:OTShield Admin}") String adminName,
             @Value("${admin.seed.password:}") String adminPassword) {
         return args -> {
             if (adminPassword == null || adminPassword.isBlank()) {
@@ -41,7 +42,9 @@ public class OTShieldApplication {
                 User user = new User();
                 user.setEmail(adminEmail);
                 user.setPassword(passwordEncoder.encode(adminPassword));
-                user.setFullName("Fatma Erturk");
+                // Identity comes entirely from per-deployment config - no baked-in
+                // operator identity, so each customer seeds their own admin.
+                user.setFullName(adminName);
                 user.setRole("ROLE_ADMIN");
                 user.setIsAdmin(true);
                 user.setIsActive(true);

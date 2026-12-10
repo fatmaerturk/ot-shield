@@ -7,7 +7,10 @@ import com.safetech.otshield.repository.AlertRepository;
 import com.safetech.otshield.repository.UserRepository;
 import jakarta.annotation.PostConstruct;
 import org.springframework.beans.factory.annotation.Value;
+import org.springframework.core.env.Environment;
 import org.springframework.stereotype.Service;
+
+import java.time.temporal.ChronoUnit;
 
 import java.time.LocalDateTime;
 import java.util.*;
@@ -33,22 +36,30 @@ public class SettingsService {
     @Value("${honeypot.ingest.token:}")
     private String configuredIngestToken;
 
+    /** Real build version, filtered from the Maven project version at build time. */
+    @Value("${otshield.version:dev}")
+    private String backendVersion;
+
+    private final Environment environment;
+
     /** Mutable runtime settings - persisted in memory only. */
     private final Map<String, Object> runtimeSettings = new ConcurrentHashMap<>();
 
     public SettingsService(AuditLogRepository auditRepo,
                            HoneypotLogRepository honeypotRepo,
                            AlertRepository alertRepo,
-                           UserRepository userRepo) {
+                           UserRepository userRepo,
+                           Environment environment) {
         this.auditRepo = auditRepo;
         this.honeypotRepo = honeypotRepo;
         this.alertRepo = alertRepo;
         this.userRepo = userRepo;
+        this.environment = environment;
 
         // Defaults. The ingest token is NOT hardcoded here - it is populated from
         // the configured honeypot.ingest.token in init() below, after @Value
         // injection (constructor runs before field injection).
-        runtimeSettings.put("tunnelUrl", "https://indoor-thumbs-growing-worth.trycloudflare.com");
+        runtimeSettings.put("tunnelUrl", "");  // legacy field; the public URL is fronted by Caddy, no tunnel
         runtimeSettings.put("alertSeverityFloor", "MEDIUM");
         runtimeSettings.put("emailNotifications", false);
         runtimeSettings.put("slackWebhook", "");
@@ -101,17 +112,25 @@ public class SettingsService {
     public Map<String, Object> getSystemStatus() {
         Map<String, Object> status = new LinkedHashMap<>();
 
-        // Versioning
-        status.put("backendVersion", "0.9.4-demo");
+        // Versioning - real build version + active Spring profile, not placeholders.
+        status.put("backendVersion", backendVersion);
         status.put("javaVersion", System.getProperty("java.version"));
-        status.put("springProfile", "default");
+        String[] profiles = environment.getActiveProfiles();
+        status.put("springProfile", profiles.length == 0 ? "default" : String.join(",", profiles));
 
-        // Database stats
+        // Database stats + a genuine reachability probe (a count that throws if the
+        // DB is down). dbReachable reflects the real outcome instead of a constant.
         Map<String, Object> dbStats = new LinkedHashMap<>();
-        dbStats.put("honeypotLogs", honeypotRepo.count());
-        dbStats.put("alerts", alertRepo.count());
-        dbStats.put("auditLogs", auditRepo.count());
-        dbStats.put("users", userRepo.count());
+        boolean dbReachable;
+        try {
+            dbStats.put("honeypotLogs", honeypotRepo.count());
+            dbStats.put("alerts", alertRepo.count());
+            dbStats.put("auditLogs", auditRepo.count());
+            dbStats.put("users", userRepo.count());
+            dbReachable = true;
+        } catch (Exception e) {
+            dbReachable = false;
+        }
         status.put("database", dbStats);
 
         // Process / runtime
@@ -126,12 +145,30 @@ public class SettingsService {
 
         // Health flags
         Map<String, Object> health = new LinkedHashMap<>();
-        health.put("databaseReachable", true);
+        health.put("databaseReachable", dbReachable);
         health.put("ingestEndpointEnabled", configuredIngestToken != null && !configuredIngestToken.isBlank());
-        health.put("retentionCompliant", true);
+        health.put("retentionCompliant", isRetentionCompliant());
         status.put("health", health);
 
         return status;
+    }
+
+    /**
+     * Retention is "compliant" only when we can actually demonstrate at least the
+     * configured number of months of retained evidence (oldest honeypot event age
+     * >= requiredMonths). We never claim compliance unconditionally; a young
+     * deployment is honestly reported as not-yet-compliant until it has the history.
+     */
+    private boolean isRetentionCompliant() {
+        Object rm = runtimeSettings.get("retentionMonths");
+        long requiredMonths = (rm instanceof Number n) ? n.longValue() : 6;
+        try {
+            LocalDateTime oldest = honeypotRepo.findOldestTimestamp();
+            if (oldest == null) return false;
+            return ChronoUnit.MONTHS.between(oldest, LocalDateTime.now()) >= requiredMonths;
+        } catch (Exception e) {
+            return false;
+        }
     }
 
     // ───────────────────────────────────────────────────────────
