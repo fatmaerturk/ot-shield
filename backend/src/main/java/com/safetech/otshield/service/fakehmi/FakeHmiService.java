@@ -266,7 +266,9 @@ public class FakeHmiService {
             for (FakeHmiInstanceDTO h : instances.values()) {
                 if (h.getStatus() != HmiStatus.RUNNING) continue;
                 driftMetrics(h);
-                maybeRaiseAlarm(h);
+                // No synthetic process alarms: the decoy's facade values may drift
+                // for realism, but we never fabricate alarm events. Alarms on this
+                // HMI come only from real attacker interactions (see recordInteraction).
                 maybeAutoAckOldAlarms(h);
                 h.setUptimeSeconds((h.getUptimeSeconds() == null ? 0L : h.getUptimeSeconds()) + 2L);
                 Map<String, Object> env = new LinkedHashMap<>();
@@ -286,55 +288,14 @@ public class FakeHmiService {
             double delta = (rng.nextDouble() - 0.5) * range * 0.03;  // ~3% of range per tick
             double before = m.getValue();
             double nv = before + delta;
-            // occasional excursion (3% chance) pushes metric out of band briefly
-            if (rng.nextInt(100) < 3 && m.getMax() != null) {
-                nv = m.getMax() + rng.nextDouble() * 0.08 * range;
-            }
+            // Keep the facade value within its band - no fabricated out-of-band
+            // excursions (those used to manufacture synthetic alarms).
+            if (m.getMin() != null && nv < m.getMin()) nv = m.getMin();
+            if (m.getMax() != null && nv > m.getMax()) nv = m.getMax();
             m.setValue(round2(nv));
             m.setTrend(Double.compare(nv, before));
-            boolean alarming = false;
-            if (m.getMin() != null && nv < m.getMin()) alarming = true;
-            if (m.getMax() != null && nv > m.getMax()) alarming = true;
-            m.setAlarming(alarming);
+            m.setAlarming(false);
         }
-    }
-
-    private void maybeRaiseAlarm(FakeHmiInstanceDTO h) {
-        ThreadLocalRandom rng = ThreadLocalRandom.current();
-        // 6% chance per tick per HMI to raise a new alarm from an alarming metric
-        if (rng.nextInt(100) >= 6) return;
-        List<HmiMetricDTO> alarming = new ArrayList<>();
-        for (HmiMetricDTO m : h.getMetrics()) {
-            if (Boolean.TRUE.equals(m.getAlarming())) alarming.add(m);
-        }
-        if (alarming.isEmpty()) return;
-        HmiMetricDTO m = alarming.get(rng.nextInt(alarming.size()));
-        HmiAlarmDTO a = new HmiAlarmDTO();
-        a.setId("alm-" + seq.getAndIncrement());
-        a.setTag(m.getKey());
-        HmiAlarmSeverity sev;
-        double excess = 0;
-        if (m.getMax() != null && m.getValue() > m.getMax()) excess = m.getValue() - m.getMax();
-        double range = Math.max(1.0, (m.getMax() == null ? 100 : m.getMax()) - (m.getMin() == null ? 0 : m.getMin()));
-        double excessPct = excess / range;
-        if (excessPct > 0.25) sev = HmiAlarmSeverity.CRITICAL;
-        else if (excessPct > 0.10) sev = HmiAlarmSeverity.HIGH;
-        else if (excessPct > 0.03) sev = HmiAlarmSeverity.MEDIUM;
-        else sev = HmiAlarmSeverity.LOW;
-        a.setSeverity(sev);
-        a.setMessage(m.getName() + " out of band: " + m.getValue() + " " + (m.getUnit() == null ? "" : m.getUnit()));
-        a.setTs(Instant.now());
-        a.setAcknowledged(false);
-        a.setSource("ProcessControl");
-        // keep last 20 alarms max
-        h.getAlarms().add(0, a);
-        if (h.getAlarms().size() > 20) h.getAlarms().subList(20, h.getAlarms().size()).clear();
-
-        Map<String, Object> env = new LinkedHashMap<>();
-        env.put("kind", "ALARM");
-        env.put("hmiId", h.getId());
-        env.put("alarm", a);
-        emit(env);
     }
 
     private void maybeAutoAckOldAlarms(FakeHmiInstanceDTO h) {

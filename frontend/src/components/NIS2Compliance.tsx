@@ -26,7 +26,7 @@ interface Kpis {
 }
 interface Article21Measure {
   id: string; title: string; description: string;
-  score: number; status: string; evidenceIds: string[];
+  score: number | null; status: string; measured?: boolean; evidenceIds: string[];
   currentState: string; nextAction: string;
 }
 interface ReportableIncident {
@@ -80,6 +80,7 @@ const statusBadge = (status: string) => {
     case 'COMPLIANT': return 'bg-emerald-50 text-emerald-700 ring-emerald-200';
     case 'PARTIAL': return 'bg-amber-50 text-amber-700 ring-amber-200';
     case 'NON_COMPLIANT': return 'bg-rose-50 text-rose-700 ring-rose-200';
+    case 'SELF_ASSESSMENT_REQUIRED': return 'bg-sky-50 text-sky-700 ring-sky-200';
     default: return 'bg-slate-50 text-slate-600 ring-slate-200';
   }
 };
@@ -235,7 +236,9 @@ const NIS2Compliance: React.FC = () => {
                 {data.organization.name} · {data.organization.sector}
               </span>
               <span className="block mt-3 text-sm text-violet-100/70">
-                Live posture computed from honeypot telemetry, alerts, and incident timelines.
+                Posture scored from the Article 21 measures OTShield can verify from honeypot
+                telemetry, alerts, and incident timelines (a, b, f). The remaining policy
+                measures require operator self-assessment and are not auto-scored.
               </span>
             </h1>
           </div>
@@ -333,15 +336,21 @@ const NIS2Compliance: React.FC = () => {
                         <p className="text-xs text-slate-500 mt-0.5">{m.description}</p>
                       </div>
                       <div className="flex-shrink-0 w-32">
-                        <div className="h-2 bg-slate-100 rounded-full overflow-hidden">
-                          <motion.div
-                            initial={{ width: 0 }}
-                            animate={{ width: `${m.score}%` }}
-                            transition={{ duration: 0.8, delay: 0.2 + i * 0.04 }}
-                            className={`h-full bg-gradient-to-r ${scoreColor(m.score)} rounded-full`}
-                          />
-                        </div>
-                        <p className="text-xs text-slate-600 mt-1 text-right tabular-nums">{m.score}%</p>
+                        {m.score === null ? (
+                          <p className="text-[11px] text-sky-700 text-right font-medium">Self-assessment</p>
+                        ) : (
+                          <>
+                            <div className="h-2 bg-slate-100 rounded-full overflow-hidden">
+                              <motion.div
+                                initial={{ width: 0 }}
+                                animate={{ width: `${m.score}%` }}
+                                transition={{ duration: 0.8, delay: 0.2 + i * 0.04 }}
+                                className={`h-full bg-gradient-to-r ${scoreColor(m.score)} rounded-full`}
+                              />
+                            </div>
+                            <p className="text-xs text-slate-600 mt-1 text-right tabular-nums">{m.score}%</p>
+                          </>
+                        )}
                       </div>
                       <div className="flex-shrink-0">
                         <span className={`text-[10px] font-bold uppercase tracking-wider px-2 py-1 rounded-full ring-1 ${statusBadge(m.status)}`}>

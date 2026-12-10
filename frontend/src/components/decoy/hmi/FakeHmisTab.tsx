@@ -138,7 +138,7 @@ const FakeHmisTab: React.FC = () => {
       {/* Grid of HMI cards */}
       <Panel
         title="Fake HMIs in production"
-        subtitle="Each persona simulates a real OT control screen. Attacker interactions are logged to the SOC; writes are always rejected."
+        subtitle="Decoy facade (synthetic) — these process values are the believable screen shown to attackers, not telemetry from your plant. Attacker interactions are real and logged to the SOC; writes are always rejected."
         icon={<Icon.Eye className="w-5 h-5" />}
       >
         <div className="grid grid-cols-1 md:grid-cols-2 xl:grid-cols-2 gap-4">

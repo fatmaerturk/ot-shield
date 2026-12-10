@@ -204,26 +204,14 @@ public class NIS2ComplianceService {
             "OTShield honeypot fleet captures " + hpLogs.size() + " events",
             scores.get("b") >= 80 ? "On track" : "Reduce mean-time-to-acknowledge below 30min"));
 
-        rows.add(measure("21.2.c", "Business continuity",
-            "Backup management, disaster recovery, crisis management",
-            scores.get("c"),
-            evidenceLinks(hpLogs, "BUSINESS_CONTINUITY"),
-            "Quarterly DR drill due 2026-06-15",
-            "Schedule next tabletop exercise"));
+        rows.add(selfAssessMeasure("21.2.c", "Business continuity",
+            "Backup management, disaster recovery, crisis management"));
 
-        rows.add(measure("21.2.d", "Supply chain security",
-            "Risk management for direct suppliers and service providers",
-            scores.get("d"),
-            evidenceLinks(hpLogs, "SUPPLY_CHAIN"),
-            "Supplier security questionnaires for 12 vendors",
-            "Re-evaluate 3 critical suppliers (annual)"));
+        rows.add(selfAssessMeasure("21.2.d", "Supply chain security",
+            "Risk management for direct suppliers and service providers"));
 
-        rows.add(measure("21.2.e", "Network/IS acquisition security",
-            "Security in acquisition, development, and maintenance of network/IS",
-            scores.get("e"),
-            evidenceLinks(hpLogs, "ACQUISITION_SEC"),
-            "SDLC security gates; SBOM for OT software",
-            scores.get("e") >= 80 ? "On track" : "Add CVE scan to ICS firmware procurement"));
+        rows.add(selfAssessMeasure("21.2.e", "Network/IS acquisition security",
+            "Security in acquisition, development, and maintenance of network/IS"));
 
         rows.add(measure("21.2.f", "Effectiveness assessment",
             "Policies and procedures to assess effectiveness of cybersecurity measures",
@@ -234,53 +222,61 @@ public class NIS2ComplianceService {
                 + " alerts resolved",
             "Maintain quarterly KPI review"));
 
-        rows.add(measure("21.2.g", "Cyber hygiene & training",
-            "Basic cyber hygiene practices and cybersecurity training",
-            scores.get("g"),
-            evidenceLinks(hpLogs, "TRAINING"),
-            "Awareness training: 87% completion rate (Q1)",
-            "Run phishing simulation in next quarter"));
+        rows.add(selfAssessMeasure("21.2.g", "Cyber hygiene & training",
+            "Basic cyber hygiene practices and cybersecurity training"));
 
-        rows.add(measure("21.2.h", "Cryptography & encryption",
-            "Policies on use of cryptography and encryption",
-            scores.get("h"),
-            evidenceLinks(hpLogs, "CRYPTO"),
-            "TLS 1.3 enforced; HSM for OT key management",
-            scores.get("h") >= 80 ? "On track" : "Migrate Modbus links to encrypted gateways"));
+        rows.add(selfAssessMeasure("21.2.h", "Cryptography & encryption",
+            "Policies on use of cryptography and encryption"));
 
-        rows.add(measure("21.2.i", "Human resources & access control",
-            "HR security, access control, asset management",
-            scores.get("i"),
-            evidenceLinks(hpLogs, "ACCESS_CONTROL"),
-            "RBAC enforced; 142 OT user accounts under review",
-            scores.get("i") >= 80 ? "On track" : "Quarterly access recertification overdue"));
+        rows.add(selfAssessMeasure("21.2.i", "Human resources & access control",
+            "HR security, access control, asset management"));
 
-        rows.add(measure("21.2.j", "MFA & secured comms",
-            "Multi-factor authentication, secured voice/video/text, secured emergency comms",
-            scores.get("j"),
-            evidenceLinks(hpLogs, "MFA"),
-            "MFA enforced on 94% of privileged accounts",
-            "Roll out FIDO2 keys to remaining 6%"));
+        rows.add(selfAssessMeasure("21.2.j", "MFA & secured comms",
+            "Multi-factor authentication, secured voice/video/text, secured emergency comms"));
 
         return rows;
     }
 
     private Map<String, Object> measure(String id, String title, String description,
-                                        int score, List<String> evidenceIds,
+                                        Integer score, List<String> evidenceIds,
                                         String currentState, String nextAction) {
         Map<String, Object> m = new LinkedHashMap<>();
         m.put("id", id);
         m.put("title", title);
         m.put("description", description);
-        m.put("score", score);
-        m.put("status", score >= 80 ? "COMPLIANT" : score >= 60 ? "PARTIAL" : "NON_COMPLIANT");
+        m.put("score", score);  // null = not automatically measurable
+        m.put("status", score == null ? "SELF_ASSESSMENT_REQUIRED"
+            : score >= 80 ? "COMPLIANT" : score >= 60 ? "PARTIAL" : "NON_COMPLIANT");
+        m.put("measured", score != null);
         m.put("evidenceIds", evidenceIds);
         m.put("currentState", currentState);
         m.put("nextAction", nextAction);
         return m;
     }
 
+    /**
+     * A policy/organizational Article 21 measure OTShield cannot score from
+     * telemetry. Rendered honestly as "self-assessment required" with no
+     * fabricated score, completion rate, or account count.
+     */
+    private Map<String, Object> selfAssessMeasure(String id, String title, String description) {
+        return measure(id, title, description,
+            null,
+            List.of(),
+            "Not automatically measurable from honeypot/alert telemetry",
+            "Operator self-attestation required (upload evidence / record control status)");
+    }
+
     /** Heuristic scoring for each Article 21 measure based on actual telemetry. */
+    /**
+     * Measures OTShield can score from real telemetry. The other seven Article 21
+     * measures (c, d, e, g, h, i, j) are organizational/policy controls that are
+     * NOT derivable from honeypot/alert data, so we never fabricate a number for
+     * them - they are returned to the UI as "self-assessment required" (null score)
+     * instead. Only these measured values feed the overall posture score.
+     */
+    private static final Set<String> MEASURED = Set.of("a", "b", "f");
+
     private Map<String, Integer> scoreEachMeasure(List<HoneypotLog> hpLogs, List<Alert> alerts) {
         Map<String, Integer> s = new LinkedHashMap<>();
 
@@ -295,17 +291,10 @@ public class NIS2ComplianceService {
         int resolveRate = (int) (resolved * 100 / total);
         s.put("b", Math.min(95, 50 + resolveRate / 2 + (hpLogs.size() > 100 ? 15 : 0)));
 
-        s.put("c", 75); // BC - placeholder
-        s.put("d", 68); // Supply chain - placeholder
-        s.put("e", 78); // Acquisition
         // (f) Effectiveness assessment - based on having metrics + alerts coverage
         s.put("f", hpLogs.isEmpty() ? 30 : Math.min(90, 60 + Math.min(30, hpLogs.size() / 30)));
 
-        s.put("g", 72); // Training
-        s.put("h", 80); // Crypto
-        s.put("i", 76); // HR & access
-        s.put("j", 85); // MFA
-
+        // c, d, e, g, h, i, j are self-assessment measures - no fabricated score.
         return s;
     }
 
@@ -376,21 +365,23 @@ public class NIS2ComplianceService {
     private Map<String, Object> buildEvidenceLibrary(List<HoneypotLog> hpLogs, List<Alert> alerts) {
         Map<String, Object> wrapper = new LinkedHashMap<>();
 
-        // categorize by Article 21 measure
+        // Evidence counts, only for the measures backed by real telemetry. The
+        // self-assessment measures (c, d, e, g, h, i, j) have no automatically
+        // collected evidence, so we report 0 rather than inventing counts.
         Map<String, Long> byArticle = new LinkedHashMap<>();
         byArticle.put("21.2.a", (long) Math.min(hpLogs.size(), 50));     // risk analysis
         byArticle.put("21.2.b", (long) hpLogs.size());                   // incident handling - all logs
-        byArticle.put("21.2.c", 12L);                                    // BC drills
-        byArticle.put("21.2.d", 8L);                                     // supplier reviews
-        byArticle.put("21.2.e", 5L);                                     // acquisition records
+        byArticle.put("21.2.c", 0L);                                     // BC - self-assessment
+        byArticle.put("21.2.d", 0L);                                     // supply chain - self-assessment
+        byArticle.put("21.2.e", 0L);                                     // acquisition - self-assessment
         byArticle.put("21.2.f", (long) alerts.size());                   // effectiveness - alerts
-        byArticle.put("21.2.g", 24L);                                    // training certs
-        byArticle.put("21.2.h", 16L);                                    // crypto policies
-        byArticle.put("21.2.i", 142L);                                   // access reviews
-        byArticle.put("21.2.j", 18L);                                    // MFA enrollment
+        byArticle.put("21.2.g", 0L);                                     // training - self-assessment
+        byArticle.put("21.2.h", 0L);                                     // crypto - self-assessment
+        byArticle.put("21.2.i", 0L);                                     // HR/access - self-assessment
+        byArticle.put("21.2.j", 0L);                                     // MFA - self-assessment
 
         wrapper.put("byArticle", byArticle);
-        wrapper.put("totalArtifacts", hpLogs.size() + alerts.size() + 248);
+        wrapper.put("totalArtifacts", (long) hpLogs.size() + alerts.size());
         wrapper.put("retentionMonths", 6); // NIS2 minimum
         wrapper.put("oldestArtifact", hpLogs.isEmpty() ? null
             : hpLogs.stream()
@@ -507,9 +498,13 @@ public class NIS2ComplianceService {
     // ───────────────────────────────────────────────────────────
     private Map<String, Object> buildRetentionStatus(List<HoneypotLog> hpLogs) {
         Map<String, Object> r = new LinkedHashMap<>();
-        r.put("requiredMonths", 6);
-        r.put("currentRetention", computeOldestEvidenceMonths(hpLogs));
-        r.put("status", "COMPLIANT");
+        long requiredMonths = 6;              // NIS2 minimum evidence retention
+        long current = computeOldestEvidenceMonths(hpLogs);
+        r.put("requiredMonths", requiredMonths);
+        r.put("currentRetention", current);
+        // Honest status: only COMPLIANT once we actually hold >= the required
+        // months of evidence; otherwise we are still accumulating it.
+        r.put("status", current >= requiredMonths ? "COMPLIANT" : "BUILDING");
         return r;
     }
 
