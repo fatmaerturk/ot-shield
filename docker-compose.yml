@@ -43,6 +43,11 @@ services:
       DB_PASSWORD: ${DB_PASSWORD}
       JWT_SECRET: ${JWT_SECRET}
       HONEYPOT_INGEST_TOKEN: ${HONEYPOT_INGEST_TOKEN}
+      # External IP-reputation keys, held server-side only (never in the browser
+      # bundle). Optional - unset disables enrichment (UI shows N/A). Blank
+      # defaults so a deploy without them still starts.
+      VIRUSTOTAL_API_KEY: ${VIRUSTOTAL_API_KEY:-}
+      ABUSEIPDB_API_KEY: ${ABUSEIPDB_API_KEY:-}
       # AI Research copilot: reach the Ollama container (overrides the localhost
       # default via Spring relaxed binding: OLLAMA_BASE_URL -> ollama.base-url).
       OLLAMA_BASE_URL: http://ollama:11434

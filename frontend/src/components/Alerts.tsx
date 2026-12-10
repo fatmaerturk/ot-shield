@@ -329,6 +329,16 @@ const Alerts: React.FC = () => {
   const [enrichmentData, setEnrichmentData] = useState<Map<string, any>>(new Map());
   const [enrichmentLoading, setEnrichmentLoading] = useState(false);
   const [showEnrichmentDetails, setShowEnrichmentDetails] = useState(false);
+  // Real server-side enrichment status (which provider keys are configured on the
+  // backend). The keys themselves are never sent to the browser.
+  const [intelStatus, setIntelStatus] = useState<{ enabled: boolean; virustotal: boolean; abuseipdb: boolean } | null>(null);
+  useEffect(() => {
+    let cancelled = false;
+    api.get('/api/intel/ip-reputation/status')
+      .then((res) => { if (!cancelled) setIntelStatus(res.data); })
+      .catch(() => { /* leave null -> UI shows "status unavailable" */ });
+    return () => { cancelled = true; };
+  }, []);
 
   // Monitor enrichment data changes for debugging
   useEffect(() => {
@@ -1034,12 +1044,17 @@ const Alerts: React.FC = () => {
         }
       }
 
+      // Reputation (VirusTotal + AbuseIPDB) is fetched via the OTShield backend
+      // proxy, which holds the provider API keys server-side. The keys are NEVER
+      // in this client bundle and the request carries the user's JWT.
+      const backendRep = await fetchIpReputationFromBackend(ip);
+
       // Try to get data from multiple threat intelligence sources
       const enrichmentPromises = [
-        // VirusTotal API (if available)
-        fetchVirusTotalData(ip),
-        // AbuseIPDB API (if available)
-        fetchAbuseIPDBData(ip),
+        // VirusTotal (server-side proxied; null if no key / lookup failed)
+        Promise.resolve(backendRep?.virustotal ?? null),
+        // AbuseIPDB (server-side proxied; null if no key / lookup failed)
+        Promise.resolve(backendRep?.abuseipdb ?? null),
         // IP Geolocation API
         fetchIPGeolocationData(ip),
         // Local threat intelligence database
@@ -1061,169 +1076,22 @@ const Alerts: React.FC = () => {
     }
   };
 
-  // Fetch data from VirusTotal (if API key is available)
-  const fetchVirusTotalData = async (ip: string): Promise<any> => {
+  // Fetch IP reputation (VirusTotal + AbuseIPDB) from the OTShield backend proxy.
+  // The provider API keys live ONLY on the server (env vars), never in this
+  // client bundle and never relayed through third-party CORS proxies. Returns
+  // { virustotal, abuseipdb } with either slice null when that provider has no
+  // key configured or the lookup failed - no fabricated data. The two slices are
+  // already shaped the way combineEnrichmentResults() reads them.
+  const fetchIpReputationFromBackend = async (
+    ip: string,
+  ): Promise<{ virustotal: any; abuseipdb: any } | null> => {
     try {
-      // Use the provided VirusTotal API key
-      const vtApiKey = 'e9c2425e877cb358c9dc9af113af07d3bb5f44e17eb662c4675705a529f01f3e';
-      console.log('Using VirusTotal API key for enrichment...');
-      
-      // Try multiple CORS proxy approaches with better error handling
-      const proxyServices = [
-        { name: 'api.codetabs.com', url: `https://api.codetabs.com/v1/proxy?quest=https://www.virustotal.com/vtapi/v2/ip-address/report?apikey=${vtApiKey}&ip=${ip}` },
-        { name: 'cors.bridged.cc', url: `https://cors.bridged.cc/https://www.virustotal.com/vtapi/v2/ip-address/report?apikey=${vtApiKey}&ip=${ip}` },
-        { name: 'thingproxy.freeboard.io', url: `https://thingproxy.freeboard.io/fetch/https://www.virustotal.com/vtapi/v2/ip-address/report?apikey=${vtApiKey}&ip=${ip}` }
-      ];
-      
-      for (const service of proxyServices) {
-        try {
-          console.log(`Trying VirusTotal via proxy: ${service.name}`);
-          
-          const controller = new AbortController();
-          const timeoutId = setTimeout(() => controller.abort(), 5000); // Reduced to 5 second timeout
-          
-          const response = await fetch(service.url, {
-            method: 'GET',
-            headers: {
-              'Accept': 'application/json',
-              'Origin': window.location.origin
-            },
-            signal: controller.signal
-          });
-          
-          clearTimeout(timeoutId);
-          
-          if (!response.ok) {
-            throw new Error(`VirusTotal API error: ${response.status}`);
-          }
-          
-          const data = await response.json();
-          console.log(`VirusTotal data for ${ip}:`, data);
-          
-          // Validate the response data
-          if (data.response_code === -1 || data.verbose_msg?.includes('Invalid IP')) {
-            console.log(`⚠️ VirusTotal returned invalid IP response for ${ip}:`, data);
-            return null; // Return null for invalid IPs instead of invalid data
-          }
-          
-          // Ensure positives and total are valid numbers
-          const positives = typeof data.positives === 'number' && !isNaN(data.positives) ? data.positives : 0;
-          const total = typeof data.total === 'number' && !isNaN(data.total) && data.total > 0 ? data.total : 0;
-          
-          console.log(`✅ VirusTotal validated data for ${ip}: positives=${positives}, total=${total}`);
-          
-          return {
-            source: 'VirusTotal',
-            positives: positives,
-            total: total,
-            categories: data.categories || {},
-            country: data.country,
-            as_owner: data.as_owner,
-            last_analysis_stats: data.last_analysis_stats || {}
-          };
-          
-        } catch (proxyError) {
-          console.log(`VirusTotal proxy failed (${service.name}):`, proxyError);
-          // Continue to next proxy or fallback
-        }
-      }
-      
-      // All VirusTotal proxies failed - no reputation data available
-      return null;
-      
+      const res = await api.get(`/api/intel/ip-reputation/${encodeURIComponent(ip)}`, {
+        timeout: 15000,
+      });
+      return res.data || null;
     } catch (error) {
-      console.log(`VirusTotal enrichment failed for ${ip}:`, error);
-      
-      return null;
-    }
-  };
-
-  // Fetch data from AbuseIPDB (if API key is available)
-  const fetchAbuseIPDBData = async (ip: string): Promise<any> => {
-    try {
-      // Use the provided AbuseIPDB API key
-      const abuseApiKey = '8aa783529bc103a5ba3e395e97bf25c01c952f19f7fce1ce51832cf89333735f39c147f3e1e0abdc';
-      console.log('Using AbuseIPDB API key for enrichment...');
-      
-      // Try multiple CORS proxy approaches with better error handling
-      const proxyServices = [
-        { name: 'api.codetabs.com', url: `https://api.codetabs.com/v1/proxy?quest=https://api.abuseipdb.com/api/v2/check?ipAddress=${ip}` },
-        { name: 'cors.bridged.cc', url: `https://cors.bridged.cc/https://api.abuseipdb.com/api/v2/check?ipAddress=${ip}` },
-        { name: 'thingproxy.freeboard.io', url: `https://thingproxy.freeboard.io/fetch/https://api.abuseipdb.com/api/v2/check?ipAddress=${ip}` }
-      ];
-      
-      for (const service of proxyServices) {
-        try {
-          console.log(`Trying AbuseIPDB via proxy: ${service.name}`);
-          
-          const controller = new AbortController();
-          const timeoutId = setTimeout(() => controller.abort(), 5000); // Reduced to 5 second timeout
-          
-          const response = await fetch(service.url, {
-            method: 'GET',
-            headers: {
-              'Key': abuseApiKey,
-              'Accept': 'application/json',
-              'Origin': window.location.origin
-            },
-            signal: controller.signal
-          });
-          
-          clearTimeout(timeoutId);
-          
-          if (!response.ok) {
-            throw new Error(`AbuseIPDB API error: ${response.status}`);
-          }
-          
-          const data = await response.json();
-          console.log(`AbuseIPDB data for ${ip}:`, data);
-          console.log(`AbuseIPDB data structure for ${ip}:`, {
-            hasData: !!data.data,
-            dataKeys: data.data ? Object.keys(data.data) : [],
-            countryCode: data.data?.countryCode,
-            countryName: data.data?.countryName,
-            city: data.data?.city,
-            isp: data.data?.isp,
-            abuseConfidenceScore: data.data?.abuseConfidenceScore
-          });
-          
-          // Validate the response data
-          if (!data.data || typeof data.data.abuseConfidenceScore !== 'number') {
-            console.log(`⚠️ AbuseIPDB returned invalid data for ${ip}:`, data);
-            return null; // Return null for invalid data
-          }
-          
-          // Ensure abuseConfidenceScore is a valid number
-          const abuseConfidenceScore = typeof data.data.abuseConfidenceScore === 'number' && !isNaN(data.data.abuseConfidenceScore) 
-            ? data.data.abuseConfidenceScore 
-            : 0;
-          
-          console.log(`✅ AbuseIPDB validated data for ${ip}: abuseConfidenceScore=${abuseConfidenceScore}`);
-          
-          return {
-            source: 'AbuseIPDB',
-            abuseConfidenceScore: abuseConfidenceScore,
-            countryCode: data.data.countryCode,
-            countryName: data.data.countryName,
-            isp: data.data.isp,
-            domain: data.data.domain,
-            totalReports: data.data.totalReports || 0,
-            numDistinctUsers: data.data.numDistinctUsers || 0,
-            lastReportedAt: data.data.lastReportedAt
-          };
-          
-        } catch (proxyError) {
-          console.log(`AbuseIPDB proxy failed (${service.name}):`, proxyError);
-          // Continue to next proxy or fallback
-        }
-      }
-      
-      // All AbuseIPDB proxies failed - no reputation data available
-      return null;
-      
-    } catch (error) {
-      console.log(`AbuseIPDB enrichment failed for ${ip}:`, error);
-      
+      console.log(`Backend IP-reputation lookup failed for ${ip}:`, error);
       return null;
     }
   };
@@ -2945,24 +2813,23 @@ const Alerts: React.FC = () => {
                 </div>
               )}
 
-              {/* API Configuration Info */}
+              {/* API Configuration Info - reflects REAL server-side status. The
+                  VirusTotal/AbuseIPDB keys are held on the backend (env vars) and
+                  proxied via /api/intel/ip-reputation; they are never in this
+                  client bundle. */}
               <div className="bg-violet-50 ring-1 ring-violet-200 rounded-lg p-4 mb-6">
-                <h4 className="text-sm font-medium text-violet-700 mb-2">🔑 API Configuration</h4>
+                <h4 className="text-sm font-medium text-violet-700 mb-2">🔑 Enrichment Sources (server-side)</h4>
                 <div className="text-xs text-violet-700 space-y-1">
-                  <p><strong>VirusTotal:</strong> ✅ Configured (API Key Active)</p>
-                  <p><strong>AbuseIPDB:</strong> ✅ Configured (API Key Active)</p>
-                  <p><strong>IP Geolocation:</strong> ✅ Multiple Services + CORS Proxy</p>
-                  <p><strong>Local Database:</strong> ✅ Available</p>
+                  <p><strong>VirusTotal:</strong> {intelStatus == null ? '… status unavailable' : intelStatus.virustotal ? '✅ Configured on server' : '⚪ Not configured (shows N/A)'}</p>
+                  <p><strong>AbuseIPDB:</strong> {intelStatus == null ? '… status unavailable' : intelStatus.abuseipdb ? '✅ Configured on server' : '⚪ Not configured (shows N/A)'}</p>
+                  <p><strong>IP Geolocation:</strong> Public lookup services</p>
+                  <p><strong>Local Database:</strong> OTShield first-party decoy telemetry</p>
                 </div>
                 <div className="mt-2 text-xs text-violet-600">
-                  <p><strong>VirusTotal Status:</strong> ✅ Active - Threat intelligence data will be fetched</p>
-                  <p><strong>AbuseIPDB Status:</strong> ✅ Active - IP reputation data will be fetched</p>
-                  <p><strong>Geolocation Status:</strong> ✅ Active - Multiple reliable proxies + 5s timeout</p>
-                </div>
-                <div className="mt-2 text-xs text-violet-600">
-                  <p><strong>Note:</strong> Both VirusTotal and AbuseIPDB APIs are now active! Full threat intelligence and reputation data will be provided.</p>
-                  <p><strong>CORS Note:</strong> Geolocation uses multiple reliable proxy services with timeout handling.</p>
-                  <p><strong>Timeout:</strong> Each service has a 5-second timeout to prevent long waits.</p>
+                  <p><strong>Keys:</strong> held on the backend and injected from the environment — never shipped to the browser or relayed through third-party proxies.</p>
+                  {intelStatus != null && !intelStatus.enabled && (
+                    <p className="text-violet-500">No reputation keys are configured, so VirusTotal/AbuseIPDB fields show N/A. Set VIRUSTOTAL_API_KEY / ABUSEIPDB_API_KEY on the server to enable them.</p>
+                  )}
                 </div>
               </div>
 
