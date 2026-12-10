@@ -124,7 +124,18 @@ docker compose exec postgres \
 ```
 A few `--clean` "does not exist, skipping" notices on the first restore are normal.
 
-> Starting fresh instead of migrating? Skip step 5. The backend needs a schema, so set `spring.jpa.hibernate.ddl-auto=update` in `backend/src/main/resources/application-prod.properties` for the very first boot (it creates the tables), then you can set it back to `none`.
+> **Starting fresh instead of migrating?** Skip step 5 entirely. Flyway now
+> builds the schema automatically on first boot (`db/migration/V1__baseline.sql`),
+> so you do **not** touch `ddl-auto`. Just set the first-admin env in `.env`
+> before step 6 so the app seeds your own admin (not a demo identity):
+> ```
+> ADMIN_SEED_EMAIL=you@yourcompany.com
+> ADMIN_SEED_NAME=Your Name
+> ADMIN_SEED_PASSWORD=<a strong first-login password>
+> ```
+> On an existing/migrated DB, leave `ADMIN_SEED_PASSWORD` blank (seeding is
+> skipped) and Flyway records a non-destructive baseline. Later schema changes
+> ship as new `db/migration/V2+` files and auto-apply on `docker compose up`.
 
 ## 6. Build and start the stack
 
@@ -192,7 +203,7 @@ Use HTTPS before sharing the link with Thales or a customer (login and JWT are p
 
 ## First login & hardening
 
-- Log in with the seeded admin (migrated): `fatma.erturk@otshield.io`. **Change this password immediately** in Settings for a public deployment.
+- Log in with the admin you seeded via `ADMIN_SEED_EMAIL` / `ADMIN_SEED_PASSWORD` (fresh install), or the pre-existing admin (migrated DB). **Change this password immediately** in Settings for a public deployment.
 - `SIEM forwarding` is OFF by default in prod (`application-prod.properties`). Turn it on from the SIEM page if you also stand up Splunk in the cloud.
 - Rotate `HONEYPOT_INGEST_TOKEN` and the CARTO key if this repo is or becomes public (the CARTO key can also be domain-locked in the CARTO dashboard).
 
@@ -207,7 +218,7 @@ docker compose down                       # stop (data survives in the pgdata vo
 
 ## Troubleshooting
 
-- **Backend crash-loops at boot**: the DB has no schema yet. Run the step-5 restore, then `docker compose up -d`.
+- **Backend crash-loops at boot**: check `docker compose logs backend` for a Flyway error. On a fresh DB Flyway builds the schema from `db/migration`; if you are instead restoring the demo dump, do the step-5 restore first, then `docker compose up -d` (Flyway baselines the restored DB non-destructively).
 - **CRA build runs out of memory** on a small VM: use `e2-medium`+ or add `ENV NODE_OPTIONS=--max-old-space-size=2048` to `frontend/Dockerfile` before `npm run build`.
 - **Map shows "API KEY REQUIRED"**: `REACT_APP_CARTO_KEY` must be set in `.env` before `--build` (CRA bakes it in at build time). Rebuild after changing it.
 - **Attackers not arriving**: check the Conpot forwarder log on the Conpot VM and that `OTSHIELD_INGEST_URL` points at this VM.
