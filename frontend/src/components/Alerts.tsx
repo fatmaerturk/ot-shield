@@ -19,6 +19,7 @@ import {
   Filler,
 } from 'chart.js';
 import { Bar, Doughnut, Line } from 'react-chartjs-2';
+import '../chartSetup'; // chart.js dark-theme defaults (kept out of the main bundle)
 import { PageShell, PageHero, Icon } from './theme';
 
 ChartJS.register(

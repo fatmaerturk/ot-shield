@@ -2,6 +2,7 @@ import React, { useState, useEffect, useMemo } from 'react';
 import { Link } from 'react-router-dom';
 import { Chart, registerables } from 'chart.js';
 import { Bar, Line, Doughnut } from 'react-chartjs-2';
+import '../chartSetup'; // chart.js dark-theme defaults (kept out of the main bundle)
 
 Chart.register(...registerables);
 

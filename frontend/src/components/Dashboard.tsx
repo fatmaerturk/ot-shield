@@ -10,6 +10,7 @@ import PulsingMarker from './PulsingMarker';
 import { MapContainer, TileLayer, Marker, Popup, Polyline } from 'react-leaflet';
 import L from 'leaflet';
 import { Pie, Bar, Doughnut } from 'react-chartjs-2';
+import '../chartSetup'; // chart.js dark-theme defaults (kept out of the main bundle)
 import { Chart as ChartJS, ArcElement, Tooltip, Legend, CategoryScale, LinearScale, BarElement } from 'chart.js';
 import { User, LoginResponse, ApiResponse } from '../types/user';
 import MitreMatrix from './MitreMatrix'; // MitreMatrix bileşenini import et

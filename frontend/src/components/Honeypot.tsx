@@ -1,6 +1,7 @@
 import React, { useEffect, useMemo, useRef, useState } from 'react';
 import { Link } from 'react-router-dom';
 import { Bar, Doughnut, Line, PolarArea } from 'react-chartjs-2';
+import '../chartSetup'; // chart.js dark-theme defaults (kept out of the main bundle)
 import {
   Chart as ChartJS,
   CategoryScale,
