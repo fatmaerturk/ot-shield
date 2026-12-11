@@ -26,7 +26,7 @@ public class NIS2ComplianceController {
     @GetMapping("/posture")
     public ResponseEntity<Map<String, Object>> getPosture() {
         try {
-            return ResponseEntity.ok(service.buildPosture());
+            return ResponseEntity.ok(service.getPosture());
         } catch (Exception e) {
             Map<String, Object> err = new HashMap<>();
             err.put("error", e.getMessage());

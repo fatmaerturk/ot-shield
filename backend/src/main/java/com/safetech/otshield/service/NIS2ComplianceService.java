@@ -5,6 +5,7 @@ import com.safetech.otshield.model.Alert;
 import com.safetech.otshield.model.HoneypotLog;
 import com.safetech.otshield.repository.AlertRepository;
 import com.safetech.otshield.repository.HoneypotLogRepository;
+import org.springframework.scheduling.annotation.Scheduled;
 import org.springframework.stereotype.Service;
 
 import java.time.LocalDate;
@@ -46,6 +47,40 @@ public class NIS2ComplianceService {
     public NIS2ComplianceService(HoneypotLogRepository honeypotRepo, AlertRepository alertRepo) {
         this.honeypotRepo = honeypotRepo;
         this.alertRepo = alertRepo;
+    }
+
+    // --- Posture cache. buildPosture() hydrates ~8000 honeypot logs (with TEXT
+    //     columns) + ~2000 alerts on every call, and the Executive dashboard polls
+    //     /posture every 60s - so this ran uncached on each poll. The posture is a
+    //     slowly-changing current-state view, so serve a cached snapshot (TTL) and
+    //     keep it warm with a background sweep, off the request path. ---
+    private static final long POSTURE_TTL_MS = 120_000;
+    private volatile Map<String, Object> postureCache;
+    private volatile long postureCacheAt;
+
+    /** Cached posture for the dashboard poll + the /compliance/nis2 page. Serves
+     *  the last snapshot within TTL; recomputes lazily on a cold miss. */
+    public Map<String, Object> getPosture() {
+        Map<String, Object> cached = postureCache;
+        if (cached != null && System.currentTimeMillis() - postureCacheAt < POSTURE_TTL_MS) {
+            return cached;
+        }
+        Map<String, Object> fresh = buildPosture();
+        postureCache = fresh;
+        postureCacheAt = System.currentTimeMillis();
+        return fresh;
+    }
+
+    /** Keep the posture snapshot warm so the 60s dashboard poll never pays the
+     *  8000-log + 2000-alert hydrate on its own request thread. Timing only - the
+     *  computed numbers are unchanged. */
+    @Scheduled(fixedDelay = 90_000, initialDelay = 45_000)
+    public void refreshPostureCache() {
+        try {
+            Map<String, Object> fresh = buildPosture();
+            postureCache = fresh;
+            postureCacheAt = System.currentTimeMillis();
+        } catch (Exception ignored) { /* next tick retries */ }
     }
 
     public Map<String, Object> buildPosture() {
