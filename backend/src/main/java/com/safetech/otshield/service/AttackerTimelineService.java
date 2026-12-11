@@ -256,13 +256,19 @@ public class AttackerTimelineService {
                 .filter(s -> s != null && !s.isBlank())
                 .collect(Collectors.toCollection(LinkedHashSet::new));
         List<TargetedAssetDTO> out = new ArrayList<>();
+        if (ips.isEmpty()) return out;
+        // Resolve every target IP in ONE query instead of findByIpAddress per IP
+        // (was N+1: one SELECT per distinct target on the attacker's kill-chain).
+        Map<String, Asset> byIp = assetRepository.findByIpAddressIn(ips).stream()
+                .filter(a -> a.getIpAddress() != null)
+                .collect(Collectors.toMap(Asset::getIpAddress, a -> a, (a, b) -> a));
         for (String ip : ips) {
-            Optional<Asset> asset = assetRepository.findByIpAddress(ip);
+            Asset asset = byIp.get(ip);
             out.add(TargetedAssetDTO.builder()
                     .ip(ip)
-                    .name(asset.map(Asset::getName).orElse(null))
-                    .purdueLevel(asset.map(a -> a.getPurdueLevel() != null ? a.getPurdueLevel().name() : null).orElse(null))
-                    .protocol(asset.map(Asset::getProtocol).orElse(null))
+                    .name(asset != null ? asset.getName() : null)
+                    .purdueLevel(asset != null && asset.getPurdueLevel() != null ? asset.getPurdueLevel().name() : null)
+                    .protocol(asset != null ? asset.getProtocol() : null)
                     .build());
         }
         return out;

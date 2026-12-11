@@ -122,8 +122,17 @@ public class CaseService {
 
         // Link alerts if provided
         if (req.getAlertIds() != null && !req.getAlertIds().isEmpty()) {
+            // Batch-load all requested alerts in ONE query instead of a
+            // findById per id (was N+1 on multi-alert case creation).
+            Map<String, Alert> alertsById = alertRepository.findAllById(req.getAlertIds()).stream()
+                    .collect(Collectors.toMap(Alert::getId, a -> a, (a, b) -> a));
             for (String alertId : req.getAlertIds()) {
-                linkAlertInternal(saved, alertId, saved.getReporterName());
+                Alert alert = alertsById.get(alertId);
+                if (alert == null) {
+                    log.warn("linkAlertInternal: alert {} not found", alertId);
+                    continue;
+                }
+                linkAlertInternal(saved, alert, saved.getReporterName());
             }
             // Seed title/severity from first alert if not provided
             Alert first = saved.getLinkedAlerts().stream().findFirst().orElse(null);
@@ -334,7 +343,11 @@ public class CaseService {
             log.warn("linkAlertInternal: alert {} not found", alertId);
             return;
         }
-        Alert alert = alertOpt.get();
+        linkAlertInternal(c, alertOpt.get(), actor);
+    }
+
+    /** Link an already-loaded alert (lets batch callers avoid a per-id findById). */
+    private void linkAlertInternal(Case c, Alert alert, String actor) {
         if (c.getLinkedAlerts().add(alert)) {
             logTimeline(c, CaseTimelineEntryType.ALERT_LINKED, actor,
                     "Linked alert: " + alert.getTitle(),

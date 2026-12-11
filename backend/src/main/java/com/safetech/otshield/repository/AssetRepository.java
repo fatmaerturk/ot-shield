@@ -9,6 +9,7 @@ import org.springframework.data.repository.query.Param;
 import org.springframework.stereotype.Repository;
 
 import java.time.LocalDateTime;
+import java.util.Collection;
 import java.util.List;
 import java.util.Optional;
 
@@ -23,6 +24,12 @@ public interface AssetRepository extends JpaRepository<Asset, String> {
      * Find asset by IP address
      */
     Optional<Asset> findByIpAddress(String ipAddress);
+
+    /**
+     * Batch-resolve assets for a set of IP addresses in a single query.
+     * Lets callers avoid an N+1 loop of findByIpAddress per IP.
+     */
+    List<Asset> findByIpAddressIn(Collection<String> ipAddresses);
 
     /**
      * Find asset by MAC address
