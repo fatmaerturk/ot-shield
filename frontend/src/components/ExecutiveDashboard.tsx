@@ -196,6 +196,17 @@ const ExecutiveDashboard: React.FC = () => {
   /* ---------- Fetch loop ---------- */
   const refresh = useCallback(async () => {
     const rangeDays = timeRange === '24h' ? 1 : timeRange === '7d' ? 7 : 30;
+
+    // Compliance posture (NIS2 + IEC62443) feeds two independent gauge widgets.
+    // Start it CONCURRENTLY with the primary batch - it used to be a second
+    // sequential `await` wave that only began after the primary batch finished,
+    // so the loading spinner waited on BOTH waves (double the time-to-data).
+    // Kept as its own promise purely so its response types don't widen the tuple.
+    const complianceP = Promise.allSettled([
+      api.get('/api/compliance/nis2/posture'),
+      iec62443Service.getPosture(),
+    ]);
+
     const tasks = await Promise.allSettled([
       honeypotService.getStatsSummary(rangeDays),
       alertService.getAlertStatistics(),
@@ -214,17 +225,14 @@ const ExecutiveDashboard: React.FC = () => {
     if (ttpRes.status === 'fulfilled') setTtp(ttpRes.value);
     if (logsRes.status === 'fulfilled') setRecentLogs(logsRes.value);
 
-    // Real compliance posture (best-effort; kept out of the tuple above so its
-    // response types don't widen the others).
-    const [nis2Res, iecRes] = await Promise.allSettled([
-      api.get('/api/compliance/nis2/posture'),
-      iec62443Service.getPosture(),
-    ]);
-    if (nis2Res.status === 'fulfilled') setNis2Score(nis2Res.value?.data?.postureScore?.score ?? null);
-    if (iecRes.status === 'fulfilled') setIecScore(iecRes.value?.overall?.coveragePct ?? null);
-
+    // Primary data is in - reveal the dashboard NOW. The compliance gauges fill
+    // in a moment later when their (already in-flight) promise resolves.
     setLastUpdated(new Date());
     setLoading(false);
+
+    const [nis2Res, iecRes] = await complianceP;
+    if (nis2Res.status === 'fulfilled') setNis2Score(nis2Res.value?.data?.postureScore?.score ?? null);
+    if (iecRes.status === 'fulfilled') setIecScore(iecRes.value?.overall?.coveragePct ?? null);
   }, [timeRange]);
 
   useEffect(() => {
