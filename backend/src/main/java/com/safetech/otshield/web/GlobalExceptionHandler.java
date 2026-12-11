@@ -7,7 +7,6 @@ import org.springframework.http.HttpStatus;
 import org.springframework.http.ResponseEntity;
 import org.springframework.web.bind.annotation.ExceptionHandler;
 import org.springframework.web.bind.annotation.RestControllerAdvice;
-import org.springframework.web.multipart.MaxUploadSizeExceededException;
 import org.springframework.web.servlet.mvc.method.annotation.ResponseEntityExceptionHandler;
 
 import java.time.Instant;
@@ -41,12 +40,10 @@ public class GlobalExceptionHandler extends ResponseEntityExceptionHandler {
         return build(HttpStatus.BAD_REQUEST, ex.getMessage(), req);
     }
 
-    /** Oversized upload -> 413 instead of a raw 500. */
-    @ExceptionHandler(MaxUploadSizeExceededException.class)
-    public ResponseEntity<Map<String, Object>> handleUploadSize(
-            MaxUploadSizeExceededException ex, HttpServletRequest req) {
-        return build(HttpStatus.PAYLOAD_TOO_LARGE, "Uploaded file exceeds the maximum allowed size.", req);
-    }
+    // Note: MaxUploadSizeExceededException (and the other Spring MVC framework
+    // exceptions) are already handled by the ResponseEntityExceptionHandler
+    // superclass - declaring our own @ExceptionHandler for it made an *ambiguous*
+    // mapping that failed context startup, so we rely on the inherited handler.
 
     /** Anything else is unexpected: log the real cause, return a generic 500. */
     @ExceptionHandler(Exception.class)
