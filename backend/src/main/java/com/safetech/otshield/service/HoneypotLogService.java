@@ -174,8 +174,26 @@ public class HoneypotLogService {
         return fresh;
     }
 
+    /** Hard ceiling on how deep this "recent attacks" table paginates. The UI is
+     *  a recent-activity view, not an archive browser, so a bounded recent window
+     *  (index-backed) replaces hydrating the whole 91.5k-row table per request. */
+    private static final int LOGS_RECENT_WINDOW = 5000;
+
     public List<HoneypotLog> getLogs(int page, int size, String sourceIp, String protocol) {
-        List<HoneypotLog> allLogs = noiseFilteredRecent();
+        int safeSize = Math.max(1, Math.min(size, 200));
+        int safePage = Math.max(0, page);
+
+        // Pull only a bounded recent window from SQL (rides idx_honeypot_logs_timestamp)
+        // instead of findAll() over all 91.5k rows. Over-fetch so the Java-side
+        // noise/substring/protocol filters still leave a full page, capped at
+        // LOGS_RECENT_WINDOW. This was a ~2s full-table scan for a 50-row page.
+        int needed = (safePage + 1) * safeSize;
+        int fetch = Math.min(Math.max(needed * 4, 500), LOGS_RECENT_WINDOW);
+        List<HoneypotLog> allLogs = honeypotLogRepository
+            .findByOrderByTimestampDesc(org.springframework.data.domain.PageRequest.of(0, fetch))
+            .stream()
+            .filter(l -> !isInternalNoise(l))
+            .collect(Collectors.toList());
 
         if (sourceIp != null && !sourceIp.trim().isEmpty()) {
             allLogs = allLogs.stream()
@@ -189,8 +207,8 @@ public class HoneypotLogService {
                 .collect(Collectors.toList());
         }
 
-        int startIndex = page * size;
-        int endIndex = Math.min(startIndex + size, allLogs.size());
+        int startIndex = safePage * safeSize;
+        int endIndex = Math.min(startIndex + safeSize, allLogs.size());
         if (startIndex >= allLogs.size()) return new ArrayList<>();
         return allLogs.subList(startIndex, endIndex);
     }
