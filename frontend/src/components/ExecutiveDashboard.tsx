@@ -197,7 +197,7 @@ const ExecutiveDashboard: React.FC = () => {
   const refresh = useCallback(async () => {
     const rangeDays = timeRange === '24h' ? 1 : timeRange === '7d' ? 7 : 30;
     const tasks = await Promise.allSettled([
-      honeypotService.getStats(rangeDays),
+      honeypotService.getStatsSummary(rangeDays),
       alertService.getAlertStatistics(),
       alertService.getRecentAlerts(),
       assetService.listAll(500),

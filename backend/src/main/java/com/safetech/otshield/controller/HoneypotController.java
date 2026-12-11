@@ -92,6 +92,15 @@ public class HoneypotController {
         return ResponseEntity.ok(stats);
     }
 
+    /** Lean stats for the Executive dashboard: only the ~1.3KB of fields it reads,
+     *  sliced from the cached getStats() map. Avoids shipping the ~20KB full payload
+     *  (recentEvents/topSourceIps/hourlySeries/... that the dashboard discards). */
+    @GetMapping("/stats/summary")
+    public ResponseEntity<Map<String, Object>> getStatsSummary(
+            @RequestParam(required = false) Integer days) {
+        return ResponseEntity.ok(honeypotLogService.getStatsSummary(days));
+    }
+
     /**
      * First-party IP reputation from our own decoy telemetry (no external API,
      * works offline). Used by the Alerts page to enrich attacker IPs with

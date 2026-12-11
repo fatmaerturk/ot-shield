@@ -276,6 +276,26 @@ public class HoneypotLogService {
         return stats;
     }
 
+    /** Fields the Executive dashboard actually reads from the stats payload. The
+     *  full getStats() map is ~20KB; the dashboard uses ~1.3KB of it (recentEvents
+     *  alone is ~12KB and is unused here - the page fetches getRecentLogs/getTtpMitre
+     *  separately). Mirrors the ttp-analysis/mitre lean-endpoint pattern. */
+    private static final List<String> SUMMARY_KEYS = List.of(
+            "totalAttacks", "uniqueIPs", "uniqueSessions", "recentAttacks24h",
+            "attacksByProtocol", "dailySeries");
+
+    /** Lean projection of getStats() for the dashboard: only SUMMARY_KEYS, sliced
+     *  from the SAME cached map getStats() returns - no extra compute, identical
+     *  values for the fields it keeps. */
+    public Map<String, Object> getStatsSummary(Integer sinceDays) {
+        Map<String, Object> full = getStats(sinceDays);
+        Map<String, Object> lean = new LinkedHashMap<>();
+        for (String k : SUMMARY_KEYS) {
+            if (full.containsKey(k)) lean.put(k, full.get(k));
+        }
+        return lean;
+    }
+
     /**
      * Keep the bounded-range stats snapshots the dashboard polls (1/7/30d) warm
      * off the request path, so a 60s poll never recomputes the ~750ms window

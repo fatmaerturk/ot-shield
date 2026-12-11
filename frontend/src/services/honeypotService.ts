@@ -91,6 +91,14 @@ export const honeypotService = {
     return res.data ?? {};
   },
 
+  // Lean stats for the Executive dashboard: only the handful of fields it reads
+  // (~1.3KB) instead of the full ~20KB payload (recentEvents alone is ~12KB and
+  // is unused there). Same cached numbers, served from /api/honeypot/stats/summary.
+  getStatsSummary: async (days?: number): Promise<HoneypotStats> => {
+    const res = await api.get<HoneypotStats>('/api/honeypot/stats/summary', days ? { params: { days } } : undefined);
+    return res.data ?? {};
+  },
+
   getRecentLogs: async (count: number = 10): Promise<HoneypotLog[]> => {
     const res = await api.get<HoneypotLog[]>(`/api/honeypot/logs/recent?count=${count}`);
     return Array.isArray(res.data) ? res.data : [];
