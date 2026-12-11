@@ -501,9 +501,11 @@ public class HoneypotLogService {
             return r;
         }
 
-        List<HoneypotLog> hits = honeypotLogRepository.findAll().stream()
-            .filter(l -> ip.equals(l.getSourceIp()))
-            .collect(Collectors.toList());
+        // SQL-filtered on the indexed source_ip column instead of hydrating all
+        // ~91.5k honeypot_logs rows (incl. their payload/description TEXT) into
+        // Java just to keep one IP - this endpoint is called once per alert IP
+        // on the Alerts page, so a full-table scan per call was costly.
+        List<HoneypotLog> hits = honeypotLogRepository.findBySourceIpOrderByTimestampDesc(ip);
 
         if (hits.isEmpty()) {
             // Never observed by our decoys - no first-party opinion.

@@ -62,8 +62,9 @@ public class DpiService {
      */
     public List<DpiEventDTO> recent(String protocol, int limit) {
         int cap = Math.max(1, Math.min(limit, 500));
-        return repository.findRecent(emptyToNull(protocol), PageRequest.of(0, cap))
-                .stream().map(e -> DpiEventDTO.fromEntity(e, false)).toList();
+        // Projected query: selects only the scalar DTO columns, so the heavy
+        // dpi_fields_json TEXT is never read for this 5s-polled feed.
+        return repository.findRecentProjected(emptyToNull(protocol), PageRequest.of(0, cap));
     }
 
     public Optional<DpiEventDTO> findById(String id) {

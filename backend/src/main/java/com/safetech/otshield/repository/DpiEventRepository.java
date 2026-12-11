@@ -1,5 +1,6 @@
 package com.safetech.otshield.repository;
 
+import com.safetech.otshield.dto.DpiEventDTO;
 import com.safetech.otshield.model.DpiEvent;
 import org.springframework.data.domain.Page;
 import org.springframework.data.domain.Pageable;
@@ -92,6 +93,22 @@ public interface DpiEventRepository extends JpaRepository<DpiEvent, String> {
             ORDER BY e.createdAt DESC NULLS LAST, e.eventTime DESC
             """)
     List<DpiEvent> findRecent(@Param("protocol") String protocol, Pageable pageable);
+
+    /**
+     * Same as {@link #findRecent} but projected straight into the list DTO so the
+     * heavy {@code dpi_fields_json} TEXT column is never read. Backs the 5s-polled
+     * "Decoded packets" feed over the 2.3M-row table.
+     */
+    @Query("""
+            SELECT new com.safetech.otshield.dto.DpiEventDTO(
+              e.id, e.eventTime, e.sourceIp, e.destinationIp, e.sourcePort, e.destinationPort,
+              e.protocol, e.functionCode, e.functionName, e.pduKind, e.isWrite, e.isException,
+              e.registerAddress, e.area, e.value, e.summary, e.pcapSessionId)
+            FROM DpiEvent e
+            WHERE (CAST(:protocol AS string) IS NULL OR e.protocol = :protocol)
+            ORDER BY e.createdAt DESC NULLS LAST, e.eventTime DESC
+            """)
+    List<DpiEventDTO> findRecentProjected(@Param("protocol") String protocol, Pageable pageable);
 
     // --- Aggregations -------------------------------------------------------
 

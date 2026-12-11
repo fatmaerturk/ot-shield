@@ -1,9 +1,10 @@
 package com.safetech.otshield.service.decoy;
 
+import com.safetech.otshield.dto.ObservedConnectionDTO;
 import com.safetech.otshield.dto.decoy.DecoyInstanceDTO;
 import com.safetech.otshield.model.Asset;
 import com.safetech.otshield.repository.AssetRepository;
-import com.safetech.otshield.repository.DpiEventRepository;
+import com.safetech.otshield.service.DpiService;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.stereotype.Service;
@@ -25,7 +26,7 @@ import java.util.*;
 public class AttackPathService {
 
     private final AssetRepository assetRepository;
-    private final DpiEventRepository dpiEventRepository;
+    private final DpiService dpiService;
     private final DecoyService decoyService;
 
     @Transactional(readOnly = true)
@@ -50,8 +51,12 @@ public class AttackPathService {
         Map<String, Set<String>> adj = new HashMap<>();
         Set<String> observedPairs = new HashSet<>();
         try {
-            for (Object[] row : dpiEventRepository.observedConnections(null, null, org.springframework.data.domain.Pageable.unpaged())) {
-                String s = (String) row[0], d = (String) row[1];
+            // Rollup-backed (dpi_connection_summary), capped at the busiest ~2000
+            // pairs - instead of a raw unbounded GROUP BY over the whole 2.3M-row
+            // dpi_events table on every Decoy-page load. Only pairs where BOTH
+            // endpoints are known assets become edges, so the cap is ample.
+            for (ObservedConnectionDTO c : dpiService.observedConnections(null, null)) {
+                String s = c.getSourceIp(), d = c.getDestinationIp();
                 if (s == null || d == null || s.equals(d)) continue;
                 if (byIp.containsKey(s) && byIp.containsKey(d)) {
                     link(adj, s, d);
