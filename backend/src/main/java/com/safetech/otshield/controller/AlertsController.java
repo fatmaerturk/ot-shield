@@ -15,6 +15,7 @@ import org.springframework.data.domain.Pageable;
 import org.springframework.data.domain.Sort;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.ResponseEntity;
+import org.springframework.scheduling.annotation.Scheduled;
 import org.springframework.web.bind.annotation.*;
 
 import java.time.LocalDateTime;
@@ -35,6 +36,16 @@ public class AlertsController {
 
     private final AlertRepository alertRepository;
     private final AlertMapper alertMapper;
+
+    // The statistics endpoint runs 6 aggregate queries over the alerts table
+    // (~99K rows). The Executive dashboard polls it every 60s from every open
+    // tab, so recomputing per request made it the slowest call in the primary
+    // fetch wave (~100ms warm, ~460ms cold). Counts change slowly and need not
+    // be exact to the second, so serve a short-TTL cached map and keep it warm
+    // with a background sweep - same pattern as honeypot getStats / NIS2 posture.
+    private static final long STATS_TTL_MS = 120_000;
+    private volatile Map<String, Object> statsCache;
+    private volatile long statsCacheAt;
 
     /**
      * Get all alerts with pagination and sorting
@@ -464,6 +475,33 @@ public class AlertsController {
      */
     @GetMapping("/statistics")
     public ResponseEntity<Map<String, Object>> getAlertStatistics() {
+        Map<String, Object> cached = statsCache;
+        if (cached != null && System.currentTimeMillis() - statsCacheAt < STATS_TTL_MS) {
+            return ResponseEntity.ok(cached);
+        }
+        Map<String, Object> fresh = computeAlertStatistics();
+        statsCache = fresh;
+        statsCacheAt = System.currentTimeMillis();
+        return ResponseEntity.ok(fresh);
+    }
+
+    /**
+     * Background sweep so the (every-60s-polled) statistics endpoint is almost
+     * always served from a warm cache rather than recomputing 6 aggregates over
+     * ~99K alert rows on the request path. initialDelay pre-warms after startup.
+     */
+    @Scheduled(fixedDelay = 90_000, initialDelay = 30_000)
+    public void refreshStatsCache() {
+        try {
+            Map<String, Object> fresh = computeAlertStatistics();
+            statsCache = fresh;
+            statsCacheAt = System.currentTimeMillis();
+        } catch (Exception ignored) {
+            // keep serving the last good snapshot on any transient DB error
+        }
+    }
+
+    private Map<String, Object> computeAlertStatistics() {
         // Count every sub-category first and the grand total LAST. Each count is
         // a separate query, and with live alerts arriving between them a total
         // counted first could end up smaller than a sub-count counted later
@@ -493,7 +531,7 @@ public class AlertsController {
         stats.put("status", status);
         stats.put("type", type);
 
-        return ResponseEntity.ok(stats);
+        return stats;
     }
 
     /** Turns a GROUP BY count result (enum, count) into a name->count map. */
