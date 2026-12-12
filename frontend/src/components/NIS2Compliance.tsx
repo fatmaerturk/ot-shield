@@ -138,6 +138,30 @@ const NIS2Compliance: React.FC = () => {
   const [expandedMeasure, setExpandedMeasure] = useState<string | null>(null);
   const [earlyWarning, setEarlyWarning] = useState<any>(null);
   const [answers, setAnswers] = useState<Record<string, 'YES' | 'NO' | 'PARTIAL' | null>>({});
+  const [downloadingPdf, setDownloadingPdf] = useState(false);
+
+  const downloadPdf = async () => {
+    setDownloadingPdf(true);
+    try {
+      const res = await fetch('/api/compliance/nis2/report.pdf', {
+        headers: { Authorization: `Bearer ${localStorage.getItem('token') || ''}` },
+      });
+      if (!res.ok) throw new Error(`report failed (${res.status})`);
+      const blob = await res.blob();
+      const url = URL.createObjectURL(blob);
+      const a = document.createElement('a');
+      a.href = url;
+      a.download = 'nis2-compliance-report.pdf';
+      document.body.appendChild(a);
+      a.click();
+      a.remove();
+      URL.revokeObjectURL(url);
+    } catch {
+      /* non-fatal: button simply re-enables */
+    } finally {
+      setDownloadingPdf(false);
+    }
+  };
 
   useEffect(() => {
     let cancel = false;
@@ -243,6 +267,14 @@ const NIS2Compliance: React.FC = () => {
             </h1>
           </div>
           <div className="flex items-center gap-3">
+            <button
+              onClick={downloadPdf}
+              disabled={downloadingPdf}
+              className="inline-flex items-center gap-2 px-4 py-2 rounded-lg bg-white/10 hover:bg-white/20 ring-1 ring-white/25 text-sm font-semibold text-white backdrop-blur-sm transition disabled:opacity-50"
+              title="Download the current posture as a PDF report"
+            >
+              {downloadingPdf ? 'Generating...' : 'Download PDF report'}
+            </button>
             <div className="text-right">
               <p className="text-xs uppercase tracking-wider text-violet-100/70 font-semibold">Posture</p>
               <p className="text-5xl font-bold tabular-nums">
