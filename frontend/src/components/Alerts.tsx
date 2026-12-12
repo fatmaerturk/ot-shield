@@ -213,12 +213,6 @@ interface AlertComment {
   commentType?: string | null;
 }
 
-interface AuditEntry {
-  timestamp: string;
-  action: string;
-  performedBy: string;
-}
-
 /**
  * Loading placeholder that mirrors the Alerts layout (7 KPI tiles, a 2x2 chart
  * grid and a short table) so the page's structure paints immediately instead of
@@ -1844,28 +1838,6 @@ const Alerts: React.FC = () => {
     }
   };
 
-  // Mock users for assignment dropdown
-  const users = [
-    { id: '1', name: 'John Doe' },
-    { id: '2', name: 'Jane Smith' },
-    { id: '3', name: 'Bob Johnson' }
-  ];
-
-  // Audit trail state
-  const [auditModalFor, setAuditModalFor] = useState<string | undefined>(undefined);
-  const [auditEntries, setAuditEntries] = useState<AuditEntry[]>([]);
-
-  const viewAudit = async (alertId: string) => {
-    // Mock audit data
-    const mockAudit = [
-      { timestamp: '2024-01-15 10:30:00', action: 'Alert created', performedBy: 'System' },
-      { timestamp: '2024-01-15 10:35:00', action: 'Alert acknowledged', performedBy: 'John Doe' }
-    ];
-    setAuditEntries(mockAudit);
-    setAuditModalFor(alertId);
-  };
-
-
 
   // Reset to the first page whenever the filter criteria change, so a filter
   // applied while deep in the list doesn't leave us on an out-of-range page.
@@ -2369,12 +2341,6 @@ const Alerts: React.FC = () => {
                           className="text-slate-600 hover:text-slate-900 text-xs"
                             >
                           Download
-                            </button>
-                            <button
-                          onClick={() => viewAudit(alert.id)}
-                          className="text-violet-700 hover:text-violet-900 text-xs"
-                            >
-                          Audit
                             </button>
                       </div>
                     </td>
