@@ -1,4 +1,4 @@
-import React, { useEffect, useMemo, useState } from 'react';
+import React from 'react';
 import { AttackerIntelSummary } from '../../services/threatIntelService';
 import AnonymityBadge from '../AnonymityBadge';
 import { Icon } from '../theme';
@@ -49,28 +49,15 @@ const Sparkline: React.FC<{ values: number[] }> = ({ values }) => {
   );
 };
 
-const PAGE_SIZE = 50;
-
+// Pagination is server-side (parent fetches one page at a time); this list just
+// renders whatever page of attackers it is handed.
 const AttackerList: React.FC<Props> = ({ items, selectedIp, onSelect }) => {
-  const [page, setPage] = useState(1);
-  const firstIp = items.length ? items[0].ip : '';
-  // Reset to the first page whenever the (filtered/refreshed) list changes.
-  useEffect(() => { setPage(1); }, [items.length, firstIp]);
-
-  const totalPages = Math.max(1, Math.ceil(items.length / PAGE_SIZE));
-  const pageSafe = Math.min(page, totalPages);
-  const paged = useMemo(
-    () => items.slice((pageSafe - 1) * PAGE_SIZE, pageSafe * PAGE_SIZE),
-    [items, pageSafe]
-  );
-
   if (!items.length) {
     return <div className="text-center py-10 text-sm text-slate-500">No attackers match the current filters.</div>;
   }
   return (
-    <div>
-      <div className="space-y-2">
-        {paged.map(a => {
+    <div className="space-y-2">
+      {items.map(a => {
         const sel = a.ip === selectedIp;
         return (
           <button
@@ -129,29 +116,7 @@ const AttackerList: React.FC<Props> = ({ items, selectedIp, onSelect }) => {
             </div>
           </button>
         );
-        })}
-      </div>
-      {items.length > PAGE_SIZE && (
-        <div className="mt-3 flex items-center justify-between text-[11px]">
-          <button
-            onClick={() => setPage(p => Math.max(1, p - 1))}
-            disabled={pageSafe <= 1}
-            className="px-2 py-1 rounded ring-1 ring-violet-200 text-violet-700 disabled:opacity-40 hover:bg-violet-50"
-          >
-            ‹ Prev
-          </button>
-          <span className="text-slate-500 tabular-nums">
-            {(pageSafe - 1) * PAGE_SIZE + 1}–{Math.min(pageSafe * PAGE_SIZE, items.length)} / {items.length}
-          </span>
-          <button
-            onClick={() => setPage(p => Math.min(totalPages, p + 1))}
-            disabled={pageSafe >= totalPages}
-            className="px-2 py-1 rounded ring-1 ring-violet-200 text-violet-700 disabled:opacity-40 hover:bg-violet-50"
-          >
-            Next ›
-          </button>
-        </div>
-      )}
+      })}
     </div>
   );
 };

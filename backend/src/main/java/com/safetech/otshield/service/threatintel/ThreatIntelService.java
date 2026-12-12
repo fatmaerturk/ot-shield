@@ -128,6 +128,55 @@ public class ThreatIntelService {
         return result;
     }
 
+    /** Paginated attacker roll-up: slices the (cached) sorted list so the client
+     *  pulls only one page instead of all ~3k rows per load. */
+    public AttackerPageDTO listAttackersPage(String country, String asn, Integer minScore, int page, int size) {
+        int safeSize = size <= 0 ? 50 : Math.min(size, 500);
+        int safePage = Math.max(0, page);
+        List<AttackerIntelSummaryDTO> all = listAttackers(country, asn, minScore);
+        int from = Math.min(safePage * safeSize, all.size());
+        int to = Math.min(from + safeSize, all.size());
+        AttackerPageDTO out = new AttackerPageDTO();
+        out.setItems(new ArrayList<>(all.subList(from, to)));
+        out.setTotal(all.size());
+        out.setPage(safePage);
+        out.setSize(safeSize);
+        return out;
+    }
+
+    /** Fleet-wide aggregates for the hero + country filter options, computed from
+     *  the cached unfiltered roll-up (so it never re-pulls the full list client-side). */
+    public AttackerIntelStatsDTO attackerStats() {
+        List<AttackerIntelSummaryDTO> all = listAttackers(null, null, null);
+        AttackerIntelStatsDTO s = new AttackerIntelStatsDTO();
+        s.setTotal(all.size());
+        long scoreSum = 0, blocked = 0, techTotal = 0;
+        Map<String, Integer> tacticCounts = new HashMap<>();
+        Map<String, String> countries = new java.util.TreeMap<>();
+        for (AttackerIntelSummaryDTO a : all) {
+            scoreSum += a.getThreatScore() == null ? 0 : a.getThreatScore();
+            if (Boolean.TRUE.equals(a.getBlocked())) blocked++;
+            techTotal += a.getDistinctTechniques() == null ? 0 : a.getDistinctTechniques();
+            if (a.getDominantTactic() != null) tacticCounts.merge(a.getDominantTactic(), 1, Integer::sum);
+            if (a.getCountry() != null && !a.getCountry().isBlank()) {
+                countries.putIfAbsent(a.getCountry(),
+                    a.getCountryName() != null ? a.getCountryName() : a.getCountry());
+            }
+        }
+        s.setAvgScore(all.isEmpty() ? 0 : (int) Math.round((double) scoreSum / all.size()));
+        s.setBlocked(blocked);
+        s.setTotalTechniques(techTotal);
+        s.setUniqueCountries(countries.size());
+        s.setTopTactic(tacticCounts.entrySet().stream()
+            .max(Map.Entry.comparingByValue()).map(Map.Entry::getKey).orElse("-"));
+        List<AttackerIntelStatsDTO.CountryOption> opts = countries.entrySet().stream()
+            .map(e -> AttackerIntelStatsDTO.country(e.getKey(), e.getValue()))
+            .sorted(Comparator.comparing(AttackerIntelStatsDTO.CountryOption::getName))
+            .collect(Collectors.toList());
+        s.setCountries(opts);
+        return s;
+    }
+
     private List<AttackerIntelSummaryDTO> computeAttackers(String country, String asn, Integer minScore) {
         List<EngagementDTO> engagements = decoyService.listEngagements(null, null, 0, 10_000);
 

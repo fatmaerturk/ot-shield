@@ -1,9 +1,10 @@
-import React, { useEffect, useMemo, useState, useCallback } from 'react';
+import React, { useEffect, useState, useCallback } from 'react';
 import {
   threatIntelService,
   AttackerIntelSummary,
   AttackerIntelDetail,
   CampaignCluster,
+  AttackerStats,
 } from '../services/threatIntelService';
 import AttackerList from './threatintel/AttackerList';
 import TtpMatrixCanvas from './threatintel/TtpMatrixCanvas';
@@ -12,8 +13,13 @@ import IocExportDrawer from './threatintel/IocExportDrawer';
 import AptOverlapCard from './threatintel/AptOverlapCard';
 import { Icon, PageHero } from './theme';
 
+const PAGE_SIZE = 50;
+
 const ThreatIntelAttackers: React.FC = () => {
   const [attackers, setAttackers] = useState<AttackerIntelSummary[]>([]);
+  const [totalFiltered, setTotalFiltered] = useState(0);
+  const [page, setPage] = useState(0);
+  const [fleetStats, setFleetStats] = useState<AttackerStats | null>(null);
   const [campaigns, setCampaigns] = useState<CampaignCluster[]>([]);
   const [selectedIp, setSelectedIp] = useState<string | null>(null);
   const [detail, setDetail] = useState<AttackerIntelDetail | null>(null);
@@ -32,37 +38,38 @@ const ThreatIntelAttackers: React.FC = () => {
     setLoadingList(true);
     setError(null);
     try {
-      const [list, camps] = await Promise.all([
-        threatIntelService.listAttackers({
+      const [pageRes, st, camps] = await Promise.all([
+        threatIntelService.getAttackersPage({
           country: filterCountry || undefined,
           asn: filterAsn || undefined,
           minScore: minScore > 0 ? minScore : undefined,
+          page,
+          size: PAGE_SIZE,
         }),
+        threatIntelService.getAttackerStats(),
         threatIntelService.listCampaigns(),
       ]);
-      setAttackers(list);
+      setAttackers(pageRes.items);
+      setTotalFiltered(pageRes.total);
+      setFleetStats(st);
       setCampaigns(camps);
-      // auto-select top attacker if none selected or selection not in list
-      if (list.length > 0) {
-        const stillThere = selectedIp && list.some(a => a.ip === selectedIp);
-        if (!stillThere) {
-          setSelectedIp(list[0].ip);
-        }
-      } else {
-        setSelectedIp(null);
-        setDetail(null);
-      }
+      // Auto-select the top attacker only when nothing is selected yet; never
+      // hijack the user's selection when they page or refresh.
+      setSelectedIp(prev => {
+        if (prev) return prev;
+        return pageRes.items.length > 0 ? pageRes.items[0].ip : null;
+      });
     } catch (e: any) {
       setError(String(e?.message || e));
     } finally {
       setLoadingList(false);
     }
-  }, [filterCountry, filterAsn, minScore, selectedIp]);
+  }, [filterCountry, filterAsn, minScore, page]);
 
   useEffect(() => {
     loadList();
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [filterCountry, filterAsn, minScore]);
+  }, [filterCountry, filterAsn, minScore, page]);
 
   useEffect(() => {
     if (!selectedIp) { setDetail(null); return; }
@@ -74,42 +81,6 @@ const ThreatIntelAttackers: React.FC = () => {
       .finally(() => { if (!cancelled) setLoadingDetail(false); });
     return () => { cancelled = true; };
   }, [selectedIp]);
-
-  // Derived stats for hero
-  const stats = useMemo(() => {
-    const total = attackers.length;
-    const avgScore = total > 0
-      ? Math.round(attackers.reduce((s, a) => s + (a.threatScore || 0), 0) / total)
-      : 0;
-    const blocked = attackers.filter(a => a.blocked).length;
-    const totalTechniques = attackers.reduce((s, a) => s + (a.distinctTechniques || 0), 0);
-    const tacticCounts: Record<string, number> = {};
-    attackers.forEach(a => {
-      if (a.dominantTactic) {
-        tacticCounts[a.dominantTactic] = (tacticCounts[a.dominantTactic] || 0) + 1;
-      }
-    });
-    const topTactic = Object.entries(tacticCounts).sort((a, b) => b[1] - a[1])[0]?.[0] || '-';
-    const uniqueCountries = new Set(attackers.map(a => a.country).filter(Boolean)).size;
-    return {
-      total,
-      avgScore,
-      blocked,
-      totalTechniques,
-      topTactic,
-      uniqueCountries,
-      campaignCount: campaigns.length,
-    };
-  }, [attackers, campaigns]);
-
-  // Country filter options
-  const countryOptions = useMemo(() => {
-    const set = new Map<string, string>();
-    attackers.forEach(a => {
-      if (a.country) set.set(a.country, a.countryName || a.country);
-    });
-    return Array.from(set.entries()).sort((a, b) => a[1].localeCompare(b[1]));
-  }, [attackers]);
 
   const openDrawerForSelected = () => {
     setDrawerScope(selectedIp ? [selectedIp] : []);
@@ -132,10 +103,10 @@ const ThreatIntelAttackers: React.FC = () => {
         title="Attacker TTPs & Behavioral Intel"
         subtitle="Every decoy engagement becomes intel. Aggregate MITRE ATT&CK for ICS coverage per attacker, cluster campaigns by behavioral fingerprint, and ship IOCs to SIEM/TAXII/MISP."
         stats={[
-          { label: 'Attackers', value: stats.total, sub: `${stats.uniqueCountries} countries` },
-          { label: 'Campaigns', value: stats.campaignCount, sub: `${stats.totalTechniques} TTPs seen` },
-          { label: 'Avg threat', value: stats.avgScore, sub: `${stats.blocked} blocked` },
-          { label: 'Top tactic', value: stats.topTactic, sub: 'dominant across fleet' },
+          { label: 'Attackers', value: fleetStats?.total ?? 0, sub: `${fleetStats?.uniqueCountries ?? 0} countries` },
+          { label: 'Campaigns', value: campaigns.length, sub: `${fleetStats?.totalTechniques ?? 0} TTPs seen` },
+          { label: 'Avg threat', value: fleetStats?.avgScore ?? 0, sub: `${fleetStats?.blocked ?? 0} blocked` },
+          { label: 'Top tactic', value: fleetStats?.topTactic ?? '-', sub: 'dominant across fleet' },
         ]}
         actions={
           <div className="flex items-center gap-2">
@@ -163,12 +134,12 @@ const ThreatIntelAttackers: React.FC = () => {
             <label className="text-[11px] font-semibold text-slate-500 uppercase tracking-wider">Country</label>
             <select
               value={filterCountry}
-              onChange={e => setFilterCountry(e.target.value)}
+              onChange={e => { setFilterCountry(e.target.value); setPage(0); }}
               className="text-[12px] border border-slate-300 rounded px-2 py-1 bg-white"
             >
               <option value="">All</option>
-              {countryOptions.map(([cc, name]) => (
-                <option key={cc} value={cc}>{name} ({cc})</option>
+              {(fleetStats?.countries ?? []).map(c => (
+                <option key={c.code} value={c.code}>{c.name} ({c.code})</option>
               ))}
             </select>
           </div>
@@ -176,7 +147,7 @@ const ThreatIntelAttackers: React.FC = () => {
             <label className="text-[11px] font-semibold text-slate-500 uppercase tracking-wider">ASN</label>
             <input
               value={filterAsn}
-              onChange={e => setFilterAsn(e.target.value)}
+              onChange={e => { setFilterAsn(e.target.value); setPage(0); }}
               placeholder="AS4134"
               className="text-[12px] border border-slate-300 rounded px-2 py-1 w-32 font-mono"
             />
@@ -191,12 +162,12 @@ const ThreatIntelAttackers: React.FC = () => {
               max={100}
               step={5}
               value={minScore}
-              onChange={e => setMinScore(Number(e.target.value))}
+              onChange={e => { setMinScore(Number(e.target.value)); setPage(0); }}
               className="flex-1 accent-violet-600"
             />
           </div>
           <button
-            onClick={() => { setFilterCountry(''); setFilterAsn(''); setMinScore(0); }}
+            onClick={() => { setFilterCountry(''); setFilterAsn(''); setMinScore(0); setPage(0); }}
             className="text-[11px] px-2 py-1 rounded bg-slate-100 hover:bg-slate-200 text-slate-700 font-semibold"
           >
             Reset
@@ -218,7 +189,7 @@ const ThreatIntelAttackers: React.FC = () => {
             <div className="flex items-center justify-between mb-2 sticky top-0 bg-white pb-2 border-b border-slate-100">
               <h2 className="text-sm font-bold text-slate-900">Attackers</h2>
               <span className="text-[10.5px] text-violet-600 font-semibold">
-                {attackers.length} total
+                {totalFiltered.toLocaleString()} total
               </span>
             </div>
             {loadingList
@@ -237,6 +208,27 @@ const ThreatIntelAttackers: React.FC = () => {
               )
               : <AttackerList items={attackers} selectedIp={selectedIp} onSelect={setSelectedIp} />
             }
+            {!loadingList && totalFiltered > PAGE_SIZE && (
+              <div className="mt-3 flex items-center justify-between text-[11px] sticky bottom-0 bg-white pt-2 border-t border-slate-100">
+                <button
+                  onClick={() => setPage(p => Math.max(0, p - 1))}
+                  disabled={page <= 0}
+                  className="px-2 py-1 rounded ring-1 ring-violet-200 text-violet-700 disabled:opacity-40 hover:bg-violet-50"
+                >
+                  ‹ Prev
+                </button>
+                <span className="text-slate-500 tabular-nums">
+                  {page * PAGE_SIZE + 1}–{Math.min((page + 1) * PAGE_SIZE, totalFiltered)} / {totalFiltered.toLocaleString()}
+                </span>
+                <button
+                  onClick={() => setPage(p => p + 1)}
+                  disabled={(page + 1) * PAGE_SIZE >= totalFiltered}
+                  className="px-2 py-1 rounded ring-1 ring-violet-200 text-violet-700 disabled:opacity-40 hover:bg-violet-50"
+                >
+                  Next ›
+                </button>
+              </div>
+            )}
           </div>
         </div>
 

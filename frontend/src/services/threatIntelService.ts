@@ -52,6 +52,28 @@ export interface AttackerIntelSummary {
   aptConfidence?: 'Moderate' | 'Low' | 'Speculative' | null;
 }
 
+export interface AttackerPage {
+  items: AttackerIntelSummary[];
+  total: number;
+  page: number;   // 0-based
+  size: number;
+}
+
+export interface CountryOption {
+  code: string;
+  name: string;
+}
+
+export interface AttackerStats {
+  total: number;
+  avgScore: number;
+  blocked: number;
+  totalTechniques: number;
+  topTactic: string;
+  uniqueCountries: number;
+  countries: CountryOption[];
+}
+
 export interface BehavioralFingerprint {
   hash: string;
   pattern: string;
@@ -160,8 +182,19 @@ export interface IntelPushResult {
 // ---------- API client ----------
 
 export const threatIntelService = {
-  listAttackers: (params?: { country?: string; asn?: string; minScore?: number }) =>
-    api.get<AttackerIntelSummary[]>('/api/threat-intel/attackers', { params }).then(r => r.data),
+  // Paginated attacker roll-up (server-side) — the page never pulls all ~3k at once.
+  getAttackersPage: (params?: { country?: string; asn?: string; minScore?: number; page?: number; size?: number }) =>
+    api.get<AttackerPage>('/api/threat-intel/attackers', { params }).then(r => r.data),
+
+  // Fleet-wide aggregates + country options for the hero and filters.
+  getAttackerStats: () =>
+    api.get<AttackerStats>('/api/threat-intel/attackers/stats').then(r => r.data),
+
+  // Back-compat convenience: a flat array (top `size`, default 500) for callers
+  // that just want a list of attackers (e.g. the outbound IOC feed).
+  listAttackers: (params?: { country?: string; asn?: string; minScore?: number; size?: number }) =>
+    api.get<AttackerPage>('/api/threat-intel/attackers', { params: { size: 500, ...params } })
+      .then(r => r.data.items),
 
   getAttacker: (ip: string) =>
     api.get<AttackerIntelDetail>(`/api/threat-intel/attackers/${encodeURIComponent(ip)}`).then(r => r.data),

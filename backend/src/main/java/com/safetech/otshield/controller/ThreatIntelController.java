@@ -56,12 +56,24 @@ public class ThreatIntelController {
         return ResponseEntity.ok(out);
     }
 
+    /** Paginated attacker roll-up (default 50/page) so the client never pulls all
+     *  ~3k rows at once. Filters (country/asn/minScore) still apply to the full set
+     *  before paging. */
     @GetMapping("/attackers")
-    public ResponseEntity<List<AttackerIntelSummaryDTO>> list(
+    public ResponseEntity<AttackerPageDTO> list(
             @RequestParam(required = false) String country,
             @RequestParam(required = false) String asn,
-            @RequestParam(required = false) Integer minScore) {
-        return ResponseEntity.ok(service.listAttackers(country, asn, minScore));
+            @RequestParam(required = false) Integer minScore,
+            @RequestParam(defaultValue = "0") int page,
+            @RequestParam(defaultValue = "50") int size) {
+        return ResponseEntity.ok(service.listAttackersPage(country, asn, minScore, page, size));
+    }
+
+    /** Fleet-wide attacker aggregates + country options for the hero/filters,
+     *  so those no longer need the full attacker list on the client. */
+    @GetMapping("/attackers/stats")
+    public ResponseEntity<AttackerIntelStatsDTO> attackerStats() {
+        return ResponseEntity.ok(service.attackerStats());
     }
 
     @GetMapping("/attackers/{ip}")
