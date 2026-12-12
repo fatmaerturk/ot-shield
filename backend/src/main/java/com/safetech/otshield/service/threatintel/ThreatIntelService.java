@@ -99,8 +99,36 @@ public class ThreatIntelService {
         return buildMatrix(Collections.emptyMap(), Collections.emptyMap(), Collections.emptyMap());
     }
 
-    /** Attacker list with rolled-up intel. */
+    // The unfiltered attacker roll-up is the single hottest computation on this
+    // page: it iterates every attacker through toSummary (ASN classify + TTP
+    // tactic roll-up + APT badge), AND computeCampaigns() calls it again, so a
+    // single page load (list + campaigns in parallel) would build it twice. The
+    // underlying attacker/engagement fabric only refreshes every 60s (DecoyService
+    // @Scheduled), so recomputing more often yields byte-for-byte identical output.
+    // Cache the unfiltered result for that same window; filtered calls (rare,
+    // user-initiated) always compute fresh.
+    private volatile List<AttackerIntelSummaryDTO> cachedAttackers;
+    private volatile long cachedAttackersAt;
+    private static final long ATTACKERS_TTL_MS = 60_000L;
+
+    /** Attacker list with rolled-up intel. Unfiltered result cached ~60s. */
     public List<AttackerIntelSummaryDTO> listAttackers(String country, String asn, Integer minScore) {
+        boolean unfiltered = country == null && asn == null && minScore == null;
+        if (unfiltered) {
+            List<AttackerIntelSummaryDTO> cached = cachedAttackers;
+            if (cached != null && (System.currentTimeMillis() - cachedAttackersAt) < ATTACKERS_TTL_MS) {
+                return cached;
+            }
+        }
+        List<AttackerIntelSummaryDTO> result = computeAttackers(country, asn, minScore);
+        if (unfiltered) {
+            cachedAttackers = result;
+            cachedAttackersAt = System.currentTimeMillis();
+        }
+        return result;
+    }
+
+    private List<AttackerIntelSummaryDTO> computeAttackers(String country, String asn, Integer minScore) {
         List<EngagementDTO> engagements = decoyService.listEngagements(null, null, 0, 10_000);
 
         // group engagements by ip
