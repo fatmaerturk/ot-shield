@@ -205,7 +205,7 @@ INSERT INTO blocking_rules (enabled, protocol, attack_type_contains, min_severit
 (true, 'SNMP', 'Community String', 'LOW', true),
 (true, 'IEC104', 'Protocol Violation', 'MEDIUM', true);
 
--- Honeypot logs are NOT seeded here — they are produced live by Conpot
+-- Honeypot logs are NOT seeded here - they are produced live by Conpot
 -- (Docker container in production, simulation thread in dev) and flow through
 -- HoneypotLogService.saveLog which enriches each row with GeoIP lookup and
 -- applies blocking rules. Seeding static 2024 rows would pollute the dashboard

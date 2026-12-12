@@ -182,7 +182,7 @@ export interface IntelPushResult {
 // ---------- API client ----------
 
 export const threatIntelService = {
-  // Paginated attacker roll-up (server-side) — the page never pulls all ~3k at once.
+  // Paginated attacker roll-up (server-side) - the page never pulls all ~3k at once.
   getAttackersPage: (params?: { country?: string; asn?: string; minScore?: number; page?: number; size?: number }) =>
     api.get<AttackerPage>('/api/threat-intel/attackers', { params }).then(r => r.data),
 

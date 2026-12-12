@@ -235,7 +235,7 @@ const Login: React.FC = () => {
           >
             <img
               src="/otshield-logo.webp"
-              alt="OTShield — Deceive. Detect. Defend."
+              alt="OTShield - Deceive. Detect. Defend."
               className="h-16 w-auto object-contain select-none"
               style={{ mixBlendMode: 'screen' }}
             />

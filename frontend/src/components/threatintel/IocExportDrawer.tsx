@@ -21,8 +21,8 @@ const FORMATS: { value: IocExportFormat; label: string; hint: string }[] = [
 
 const TARGETS: { value: IntelPushTarget; label: string; hint: string }[] = [
   { value: 'SIEM', label: 'SIEM', hint: 'Dispatch each IOC as a CEF/syslog event to the configured SIEM forwarder' },
-  { value: 'TAXII', label: 'TAXII', hint: 'No transport configured — export the STIX bundle and upload it to your TAXII collection' },
-  { value: 'MISP', label: 'MISP', hint: 'No transport configured — export the STIX bundle and import it into MISP' },
+  { value: 'TAXII', label: 'TAXII', hint: 'No transport configured - export the STIX bundle and upload it to your TAXII collection' },
+  { value: 'MISP', label: 'MISP', hint: 'No transport configured - export the STIX bundle and import it into MISP' },
 ];
 
 const IocExportDrawer: React.FC<Props> = ({ open, onClose, ips }) => {
@@ -156,7 +156,7 @@ const IocExportDrawer: React.FC<Props> = ({ open, onClose, ips }) => {
               ))}
             </div>
             <label className="block mt-3">
-              <span className="text-[11px] text-slate-600 font-semibold">Endpoint <span className="font-normal text-slate-400">(note only — SIEM uses the configured forwarder)</span></span>
+              <span className="text-[11px] text-slate-600 font-semibold">Endpoint <span className="font-normal text-slate-400">(note only - SIEM uses the configured forwarder)</span></span>
               <input
                 value={endpoint}
                 onChange={e => setEndpoint(e.target.value)}
@@ -194,7 +194,7 @@ const IocExportDrawer: React.FC<Props> = ({ open, onClose, ips }) => {
               ) : (
                 <div className="mt-2 rounded-lg bg-amber-50 ring-1 ring-amber-200 p-2">
                   <div className="text-[12px] text-amber-800 font-semibold">
-                    {pushResult.status === 'UNSUPPORTED' ? 'Not sent' : 'Push failed'} — {pushResult.target}
+                    {pushResult.status === 'UNSUPPORTED' ? 'Not sent' : 'Push failed'} - {pushResult.target}
                   </div>
                   <div className="text-[10.5px] text-amber-700 mt-0.5">{pushResult.message}</div>
                 </div>

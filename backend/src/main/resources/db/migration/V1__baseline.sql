@@ -9,7 +9,7 @@ DROP TABLE IF EXISTS users CASCADE;
 DROP TABLE IF EXISTS anomaly_tags CASCADE;
 DROP TABLE IF EXISTS anomaly_indicators CASCADE;
 DROP TABLE IF EXISTS anomalies CASCADE;
--- NOTE: honeypot_logs is intentionally NOT dropped — attack telemetry
+-- NOTE: honeypot_logs is intentionally NOT dropped - attack telemetry
 -- accumulates across restarts. The CREATE statement below uses IF NOT EXISTS
 -- and any new columns are added via ALTER TABLE IF EXISTS at the end of the file.
 DROP TABLE IF EXISTS alert_comments CASCADE;
@@ -263,7 +263,7 @@ CREATE TABLE blocking_rules (
     updated_at            TIMESTAMP     DEFAULT CURRENT_TIMESTAMP
 );
 
--- Create honeypot_logs table — IF NOT EXISTS so attack telemetry survives restarts
+-- Create honeypot_logs table - IF NOT EXISTS so attack telemetry survives restarts
 CREATE TABLE IF NOT EXISTS honeypot_logs (
     id                BIGSERIAL PRIMARY KEY,
     timestamp         TIMESTAMP     NOT NULL,
@@ -302,7 +302,7 @@ CREATE INDEX idx_blocking_rules_enabled ON blocking_rules(enabled);
 CREATE INDEX idx_blocking_rules_protocol ON blocking_rules(protocol);
 CREATE INDEX idx_blocking_rules_min_severity ON blocking_rules(min_severity);
 
--- Add indexes for honeypot_logs table — IF NOT EXISTS so re-runs are safe
+-- Add indexes for honeypot_logs table - IF NOT EXISTS so re-runs are safe
 CREATE INDEX IF NOT EXISTS idx_honeypot_logs_timestamp        ON honeypot_logs(timestamp);
 CREATE INDEX IF NOT EXISTS idx_honeypot_logs_source_ip        ON honeypot_logs(source_ip);
 CREATE INDEX IF NOT EXISTS idx_honeypot_logs_protocol         ON honeypot_logs(protocol);

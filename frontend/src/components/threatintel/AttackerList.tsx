@@ -96,7 +96,7 @@ const AttackerList: React.FC<Props> = ({ items, selectedIp, onSelect }) => {
                 )}
                 {a.aptMatch && a.aptTopGroup && (
                   <span
-                    title={`Observed TTPs overlap with ${a.aptTopGroup} (${a.aptConfidence || 'Low'} confidence) — TTP similarity, not attribution`}
+                    title={`Observed TTPs overlap with ${a.aptTopGroup} (${a.aptConfidence || 'Low'} confidence) - TTP similarity, not attribution`}
                     className={`text-[10px] px-1.5 py-0.5 rounded font-semibold ring-1 inline-flex items-center gap-0.5 ${aptClass(a.aptConfidence)}`}
                   >
                     <Icon.Target className="w-2.5 h-2.5" /> {a.aptTopGroup}

@@ -72,7 +72,7 @@ const DecoyThreatCopilot: React.FC<{ ip: string }> = ({ ip }) => {
     <div className="mt-3 rounded-xl ring-1 ring-violet-200 bg-violet-50/50 p-3">
       <div className="flex items-center justify-between gap-2">
         <span className="text-xs font-semibold text-violet-800">
-          Copilot — grounded in your real assets
+          Copilot - grounded in your real assets
         </span>
         <div className="flex items-center gap-1.5">
           <button

@@ -2796,7 +2796,7 @@ const Alerts: React.FC = () => {
                   <p><strong>Local Database:</strong> OTShield first-party decoy telemetry</p>
                 </div>
                 <div className="mt-2 text-xs text-violet-600">
-                  <p><strong>Keys:</strong> held on the backend and injected from the environment — never shipped to the browser or relayed through third-party proxies.</p>
+                  <p><strong>Keys:</strong> held on the backend and injected from the environment - never shipped to the browser or relayed through third-party proxies.</p>
                   {intelStatus != null && !intelStatus.enabled && (
                     <p className="text-violet-500">No reputation keys are configured, so VirusTotal/AbuseIPDB fields show N/A. Set VIRUSTOTAL_API_KEY / ABUSEIPDB_API_KEY on the server to enable them.</p>
                   )}

@@ -55,7 +55,7 @@ public class AptOverlapService {
         out.put("method", "ATT&CK for ICS technique overlap (TTP similarity, not attribution)");
         out.put("disclaimer",
             "Honeypot observations are mostly opportunistic. Matches indicate that the "
-            + "observed techniques are consistent with a group's documented tradecraft — "
+            + "observed techniques are consistent with a group's documented tradecraft - "
             + "they are NOT confirmation that this actor is the group. Confidence is "
             + "capped; IP and geolocation are not used for attribution.");
 
@@ -84,7 +84,7 @@ public class AptOverlapService {
         if (observed.stream().allMatch(IcsAttackMapper::isUbiquitous)) {
             out.put("verdict", "NO_OVERLAP");
             out.put("summary",
-                "Only ubiquitous discovery/enumeration techniques observed — consistent "
+                "Only ubiquitous discovery/enumeration techniques observed - consistent "
                 + "with commodity, opportunistic scanning. No actor-specific overlap.");
             out.put("candidates", List.of());
             return out;

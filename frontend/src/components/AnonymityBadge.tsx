@@ -9,7 +9,7 @@ const STYLE: Record<Cat, { cls: string; icon: string }> = {
   HOSTING_DATACENTER: { cls: 'bg-amber-50 text-amber-700 ring-amber-200', icon: '🖥' },
   RESIDENTIAL_ISP:    { cls: 'bg-emerald-50 text-emerald-700 ring-emerald-200', icon: '🏠' },
   INTERNAL:           { cls: 'bg-slate-100 text-slate-500 ring-slate-200', icon: '🔒' },
-  NOT_ASSESSED:       { cls: 'bg-slate-50 text-slate-400 ring-slate-200', icon: '—' },
+  NOT_ASSESSED:       { cls: 'bg-slate-50 text-slate-400 ring-slate-200', icon: '-' },
 };
 
 /**

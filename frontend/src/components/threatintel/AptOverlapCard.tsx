@@ -5,7 +5,7 @@ import { threatIntelService, AptOverlap, AptCandidate } from '../../services/thr
  * Candidate APT / threat-group TTP overlap for the selected attacker.
  * This is TTP-SIMILARITY, not attribution: it compares the ATT&CK for ICS
  * techniques observed from this IP against a curated ICS threat-group catalog.
- * The honest common case is "commodity scanning — no overlap"; confidence is
+ * The honest common case is "commodity scanning - no overlap"; confidence is
  * never "confirmed". Self-contained: fetches on `ip` change.
  */
 const AptOverlapCard: React.FC<{ ip: string | null }> = ({ ip }) => {
@@ -63,7 +63,7 @@ const AptOverlapCard: React.FC<{ ip: string | null }> = ({ ip }) => {
                 {data.observedTechniques.map(t => (
                   <span
                     key={t.id}
-                    title={t.ubiquitous ? 'Ubiquitous — carries no attribution value on its own' : ''}
+                    title={t.ubiquitous ? 'Ubiquitous - carries no attribution value on its own' : ''}
                     className={`text-[9.5px] font-mono px-1.5 py-0.5 rounded ring-1 ${
                       t.ubiquitous
                         ? 'bg-slate-500/10 text-slate-400 ring-slate-500/20'

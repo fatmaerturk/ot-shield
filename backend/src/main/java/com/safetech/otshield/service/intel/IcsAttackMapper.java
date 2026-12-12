@@ -15,9 +15,9 @@ import java.util.Map;
  * single-purpose component (rather than refactoring the perf-critical, pre-cached
  * TTPAnalysisService) so the two must be kept in sync by hand if the rules change.
  *
- * The observable technique vocabulary is deliberately small — a honeypot only
+ * The observable technique vocabulary is deliberately small - a honeypot only
  * sees recon / initial-access / impact-ish behaviour, never a full in-network
- * kill chain — so overlap scoring must weight the rare, actor-specific
+ * kill chain - so overlap scoring must weight the rare, actor-specific
  * techniques (unauthorized command message, change operating mode) far above the
  * ubiquitous ones (discovery / enumeration) that every internet scanner trips.
  */

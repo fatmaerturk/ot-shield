@@ -2331,7 +2331,7 @@ const Dashboard: React.FC = () => {
         />
       </div>
 
-      {/* --- 1) En Üst: PCAP Upload Panel (Live Capture arayüzü kaldırıldı — ingestion yolu SPAN sensörleri) --- */}
+      {/* --- 1) En Üst: PCAP Upload Panel (Live Capture arayüzü kaldırıldı - ingestion yolu SPAN sensörleri) --- */}
       <div>
         {/* Upload PCAP File Panel */}
         <Panel
