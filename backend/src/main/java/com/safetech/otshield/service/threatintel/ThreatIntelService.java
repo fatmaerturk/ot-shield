@@ -241,18 +241,11 @@ public class ThreatIntelService {
         AttackerProfileDTO p = decoyService.getAttacker(ip);
         if (p == null) return null;
 
-        List<EngagementDTO> engagements = decoyService.listEngagements(null, null, 0, 10_000)
-            .stream()
-            .filter(e -> ip.equals(e.getAttackerIp()))
-            .collect(Collectors.toList());
+        // Full engagements for just this IP, fetched directly - avoids sorting and
+        // stripping the entire ~10k-engagement fabric on every detail compute.
+        List<EngagementDTO> full = decoyService.engagementsForIp(ip);
 
-        // Fetch full engagement with events for payload-level analysis
-        List<EngagementDTO> full = engagements.stream()
-            .map(e -> decoyService.getEngagement(e.getId()))
-            .filter(Objects::nonNull)
-            .collect(Collectors.toList());
-
-        AttackerIntelSummaryDTO summary = toSummary(p, engagements);
+        AttackerIntelSummaryDTO summary = toSummary(p, full);
         TtpMatrixDTO matrix = buildFilledMatrix(full);
         BehavioralFingerprintDTO fp = buildFingerprint(p, full);
         List<CampaignClusterDTO> campaigns = findCampaigns(p, fp);

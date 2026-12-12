@@ -684,6 +684,18 @@ public class DecoyService {
                 .collect(Collectors.toList());
     }
 
+    /** Full engagements for a single attacker IP, newest first. Filters the fabric
+     *  directly instead of sorting + stripping all ~10k engagements (as the generic
+     *  listEngagements does) just to keep one IP's few - used by the per-attacker
+     *  detail path. Returns the full objects (with per-event payloads). */
+    public List<EngagementDTO> engagementsForIp(String ip) {
+        if (ip == null) return java.util.Collections.emptyList();
+        return engagements.values().stream()
+                .filter(e -> ip.equals(e.getAttackerIp()))
+                .sorted(Comparator.comparing(EngagementDTO::getLastActivityAt).reversed())
+                .collect(Collectors.toList());
+    }
+
     // Returns an engagement summary without the deep per-event payloads, for list views.
     private EngagementDTO stripDetails(EngagementDTO src) {
         EngagementDTO copy = new EngagementDTO();
