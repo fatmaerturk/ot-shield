@@ -1,6 +1,7 @@
 import React from 'react';
 import { AttackerIntelSummary } from '../../services/threatIntelService';
 import AnonymityBadge from '../AnonymityBadge';
+import { Icon } from '../theme';
 
 interface Props {
   items: AttackerIntelSummary[];
@@ -13,6 +14,13 @@ const scoreClass = (s: number) => {
   if (s >= 60) return 'bg-orange-100 text-orange-700 ring-orange-200';
   if (s >= 40) return 'bg-amber-100 text-amber-700 ring-amber-200';
   return 'bg-emerald-100 text-emerald-700 ring-emerald-200';
+};
+
+// Candidate APT-overlap badge colour, by confidence (similarity, not attribution).
+const aptClass = (c?: string | null) => {
+  if (c === 'Moderate') return 'bg-rose-500/15 text-rose-300 ring-rose-500/40';
+  if (c === 'Low') return 'bg-amber-500/15 text-amber-300 ring-amber-500/40';
+  return 'bg-slate-500/15 text-slate-300 ring-slate-500/30'; // Speculative
 };
 
 const countryFlag = (cc: string): string => {
@@ -83,6 +91,14 @@ const AttackerList: React.FC<Props> = ({ items, selectedIp, onSelect }) => {
                 {a.quarantined && <span className="text-[10px] px-1.5 py-0.5 rounded bg-amber-500 text-white">QUAR</span>}
                 {a.anonymityCategory && a.anonymityCategory !== 'NOT_ASSESSED' && a.anonymityCategory !== 'INTERNAL' && (
                   <AnonymityBadge a={a} />
+                )}
+                {a.aptMatch && a.aptTopGroup && (
+                  <span
+                    title={`Observed TTPs overlap with ${a.aptTopGroup} (${a.aptConfidence || 'Low'} confidence) — TTP similarity, not attribution`}
+                    className={`text-[10px] px-1.5 py-0.5 rounded font-semibold ring-1 inline-flex items-center gap-0.5 ${aptClass(a.aptConfidence)}`}
+                  >
+                    <Icon.Target className="w-2.5 h-2.5" /> {a.aptTopGroup}
+                  </span>
                 )}
               </div>
               <Sparkline values={a.activitySparkline || []} />

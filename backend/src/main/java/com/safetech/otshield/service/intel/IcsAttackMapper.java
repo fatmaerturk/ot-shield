@@ -58,7 +58,12 @@ public class IcsAttackMapper {
 
     /** Map one honeypot log to a single bare ATT&CK for ICS technique ID. */
     public String techniqueId(HoneypotLog l) {
-        String type = l.getAttackType() == null ? "" : l.getAttackType().toLowerCase();
+        return techniqueIdFromType(l.getAttackType());
+    }
+
+    /** Core mapping, from a raw attackType string (used by batch/badge scoring). */
+    public String techniqueIdFromType(String attackType) {
+        String type = attackType == null ? "" : attackType.toLowerCase();
         if (type.contains("brute")) return "T0812";
         if (type.contains("write") || type.contains("control")) return "T0855";
         if (type.contains("read") || type.contains("interrogation")) return "T0846";

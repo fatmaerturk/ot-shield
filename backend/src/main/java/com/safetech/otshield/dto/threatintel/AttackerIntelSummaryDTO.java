@@ -35,4 +35,10 @@ public class AttackerIntelSummaryDTO {
     private Boolean anonymized;           // true = Tor / VPN / hosting (not an apparently-direct residential source)
     private String anonymityNote;        // honest caveat / basis
     private List<String> anonymitySignals; // which signals fired
+
+    // Candidate APT/threat-group TTP overlap (similarity, NOT attribution).
+    // Null/false = no actor-specific overlap (the honest common case).
+    private Boolean aptMatch;            // true = at least one candidate group overlap
+    private String aptTopGroup;         // top candidate group name, e.g. "Sandworm Team"
+    private String aptConfidence;       // Moderate | Low | Speculative
 }

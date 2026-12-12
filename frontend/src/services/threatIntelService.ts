@@ -46,6 +46,10 @@ export interface AttackerIntelSummary {
   anonymized?: boolean;
   anonymityNote?: string;
   anonymitySignals?: string[];
+  // Candidate APT/threat-group TTP overlap (similarity, NOT attribution)
+  aptMatch?: boolean;
+  aptTopGroup?: string | null;
+  aptConfidence?: 'Moderate' | 'Low' | 'Speculative' | null;
 }
 
 export interface BehavioralFingerprint {

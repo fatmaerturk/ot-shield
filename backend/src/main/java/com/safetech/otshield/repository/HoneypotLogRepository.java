@@ -22,6 +22,13 @@ public interface HoneypotLogRepository extends JpaRepository<HoneypotLog, Long> 
     @Query("SELECT MIN(h.timestamp) FROM HoneypotLog h")
     LocalDateTime findOldestTimestamp();
 
+    /** Per-IP (attackType, protocol, count) rollup for building the APT-overlap
+     *  badge index across all attackers in one cheap aggregate (rows per
+     *  distinct ip×attackType×protocol, not per event). */
+    @Query("SELECT h.sourceIp, h.attackType, h.protocol, COUNT(h) FROM HoneypotLog h " +
+           "WHERE h.sourceIp IS NOT NULL GROUP BY h.sourceIp, h.attackType, h.protocol")
+    List<Object[]> attackTypeProtocolCountsByIp();
+
     /** Id-ordered tail of newly ingested hits, for real-time SIEM forwarding of
      *  internet-exposed decoy interactions (id is monotonic, immune to clock skew). */
     List<HoneypotLog> findTop500ByIdGreaterThanOrderByIdAsc(Long id);

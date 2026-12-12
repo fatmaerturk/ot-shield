@@ -80,12 +80,16 @@ public class ThreatIntelService {
 
     private final com.safetech.otshield.service.integration.SiemForwarderService siemForwarder;
 
+    private final com.safetech.otshield.service.intel.AptOverlapService aptOverlapService;
+
     public ThreatIntelService(DecoyService decoyService,
                               com.safetech.otshield.service.IpAnonymityService ipAnonymityService,
-                              com.safetech.otshield.service.integration.SiemForwarderService siemForwarder) {
+                              com.safetech.otshield.service.integration.SiemForwarderService siemForwarder,
+                              com.safetech.otshield.service.intel.AptOverlapService aptOverlapService) {
         this.decoyService = decoyService;
         this.ipAnonymityService = ipAnonymityService;
         this.siemForwarder = siemForwarder;
+        this.aptOverlapService = aptOverlapService;
     }
 
     // ---------- Public API ----------
@@ -384,6 +388,19 @@ public class ThreatIntelService {
             .map(Map.Entry::getKey)
             .orElse(null));
         s.setDistinctTechniques(techs.size());
+
+        // Candidate APT/threat-group TTP overlap badge (similarity, not attribution).
+        // Derived from the SAME honeypot-log technique mapping as the detail card,
+        // via a TTL-cached index so the list stays cheap.
+        com.safetech.otshield.service.intel.AptOverlapService.AptBadge apt =
+            aptOverlapService.badgeFor(p.getIp());
+        if (apt != null && apt.match()) {
+            s.setAptMatch(true);
+            s.setAptTopGroup(apt.topGroup());
+            s.setAptConfidence(apt.confidence());
+        } else {
+            s.setAptMatch(false);
+        }
 
         // activity sparkline: last 12 * 2h buckets
         Instant now = Instant.now();
