@@ -59,7 +59,9 @@ public class AssistantService {
 
             Style:
             - Always answer in English, regardless of the user's language.
-            - Be concise. One short paragraph is usually enough.
+            - Be concise: aim for under ~150 words, one short paragraph is
+              usually enough. Always finish your final sentence and then the two
+              footer lines - never stop mid-sentence or omit the footer.
             - Never claim to take actions in the platform. You only explain.
 
             How to use provided context:
