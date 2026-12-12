@@ -527,7 +527,12 @@ const Navigation: React.FC<NavigationProps> = ({ user }) => {
                 aria-checked={mode === 'RESEARCH'}
                 onClick={() => {
                   setMode('RESEARCH');
-                  if (location.pathname === '/' || location.pathname === '/executive') {
+                  // Switching to Research should land you in the Research Studio
+                  // from ANY SOC page, not only /executive (the old condition only
+                  // fired on '/' or '/executive', so on /alerts, /assets, etc. the
+                  // toggle silently changed the sidebar but kept you on a SOC page -
+                  // it looked like nothing happened). Symmetric with the SOC button.
+                  if (!location.pathname.startsWith('/research')) {
                     navigate('/research/threads');
                   }
                 }}
