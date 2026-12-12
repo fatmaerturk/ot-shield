@@ -74,10 +74,14 @@ public class FileController {
             result.put("available", nif != null);
             result.put("nativeLibrary", "available");
         } catch (UnsatisfiedLinkError e) {
-            result.put("status", "PCAP4J available with fallback mode");
-            result.put("available", true);
+            // No native libpcap/Npcap. We do NOT fabricate traffic in this case -
+            // uploaded pcaps are parsed with the pure-Java reader, and if parsing
+            // fails we return no packets rather than simulated data.
+            result.put("status", "Native capture unavailable (pcap upload parsing still works)");
+            result.put("available", false);
             result.put("nativeLibrary", "missing");
-            result.put("message", "Native library not found, will use simulated data");
+            result.put("message", "libpcap/Npcap not found: live interface capture is disabled. "
+                + "Uploaded .pcap/.pcapng files are still parsed; no simulated data is ever produced.");
         } catch (Exception e) {
             result.put("status", "PCAP4J error");
             result.put("available", false);

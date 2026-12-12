@@ -19,7 +19,8 @@ import java.util.stream.Collectors;
  *   - behavioral fingerprint
  *   - campaign clusters (same fingerprint + overlapping ASN/country)
  *   - IOC export (STIX-ish JSON, CSV, PLAIN)
- *   - mock SIEM/TAXII/MISP push
+ *   - IOC push: SIEM really dispatches via SiemForwarderService; TAXII/MISP
+ *     return UNSUPPORTED (no configured transport) rather than faking success
  *
  * This service owns no persistent state of its own; it reads from
  * DecoyService every call. For demo / MVP that's fine: the decoy layer

@@ -41,7 +41,6 @@ import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;
 import java.util.HashMap;
-import java.util.Random;
 import java.util.UUID;
 import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
@@ -60,7 +59,6 @@ import java.util.HashSet;
 public class PcapAnalysisService {
 
     private static final Logger logger = LoggerFactory.getLogger(PcapAnalysisService.class);
-    private final Random random = new Random();
     private LivePacketHandler packetHandler;
     private final ObjectMapper objectMapper = new ObjectMapper();
     private Map<String, String> ouiMap = new HashMap<>();
@@ -553,58 +551,6 @@ public class PcapAnalysisService {
             case 3:  return "L3 (Operations)";
             default: return "L4/5 (Enterprise)";
         }
-    }
-
-    private PacketInfo createRandomPacketInfo(int index) {
-        String srcIp = generateRandomIp();
-        String dstIp = generateRandomIp();
-        int srcPort = 1024 + random.nextInt(64511);
-        int dstPort = random.nextInt(1024) + 1;
-        String protocol = List.of("TCP", "UDP", "ICMP", "HTTP", "DNS").get(random.nextInt(5));
-        LocalDateTime timestamp = LocalDateTime.now().minusSeconds(random.nextInt(3600));
-        int length = 50 + random.nextInt(1450);
-
-        PacketInfo packetInfo = new PacketInfo();
-        packetInfo.setSourceIp(srcIp);
-        packetInfo.setDestinationIp(dstIp);
-        packetInfo.setSourcePort(srcPort);
-        packetInfo.setDestinationPort(dstPort);
-        packetInfo.setProtocol(protocol);
-        packetInfo.setTimestamp(timestamp);
-        packetInfo.setPacketLength(length);
-        packetInfo.setPayloadInfo("Random Payload Data...");
-        packetInfo.setSourceLevel(generateRandomLevel());
-        packetInfo.setDestinationLevel(generateRandomLevel());
-        packetInfo.setCommunicationType("Random Comm Type");
-        packetInfo.setFlags(generateRandomFlags());
-        packetInfo.setSequenceNumber(random.nextInt(100000));
-        packetInfo.setAcknowledgmentNumber(random.nextInt(100000));
-        packetInfo.setWindowSize(random.nextInt(65535));
-        packetInfo.setPacketType(generateRandomPacketType());
-        packetInfo.setPacketSummary(String.format("%s packet %d", protocol, index));
-
-        return packetInfo;
-    }
-
-    private String generateRandomIp() {
-        return random.nextInt(256) + "." + random.nextInt(256) + "." + random.nextInt(256) + "." + random.nextInt(256);
-    }
-
-    private String generateRandomLevel() {
-        return "Level " + random.nextInt(6);
-    }
-
-    private String generateRandomFlags() {
-        StringBuilder flags = new StringBuilder();
-        if (random.nextBoolean()) flags.append("SYN ");
-        if (random.nextBoolean()) flags.append("ACK ");
-        if (random.nextBoolean()) flags.append("FIN ");
-        if (random.nextBoolean()) flags.append("RST ");
-        return flags.length() > 0 ? flags.toString().trim() : "-";
-    }
-
-    private String generateRandomPacketType() {
-        return List.of("Control", "Data", "Management", "ARP", "DNS Query").get(random.nextInt(5));
     }
 
     /**
