@@ -207,7 +207,7 @@ const AssistantWidget: React.FC = () => {
             exit={{ opacity: 0, scale: 0.6, y: 20 }}
             transition={{ type: 'spring', stiffness: 260, damping: 22 }}
             aria-label="Open OTShield Copilot"
-            className="fixed bottom-6 right-6 z-50 w-14 h-14 rounded-full flex items-center justify-center text-white"
+            className="fixed bottom-6 right-6 z-[600] w-14 h-14 rounded-full flex items-center justify-center text-white"
             style={{
               background:
                 'linear-gradient(135deg, #7c3aed 0%, #d946ef 55%, #ec4899 100%)',
@@ -229,7 +229,7 @@ const AssistantWidget: React.FC = () => {
             animate={{ opacity: 1, y: 0, scale: 1 }}
             exit={{ opacity: 0, y: 24, scale: 0.96 }}
             transition={{ type: 'spring', stiffness: 240, damping: 24 }}
-            className="fixed bottom-6 right-6 z-50 w-[92vw] sm:w-[380px] h-[540px] max-h-[80vh] rounded-2xl overflow-hidden flex flex-col border border-violet-200/70 shadow-2xl shadow-violet-900/20 bg-white/95 backdrop-blur-xl"
+            className="fixed bottom-6 right-6 z-[600] w-[92vw] sm:w-[380px] h-[540px] max-h-[80vh] rounded-2xl overflow-hidden flex flex-col border border-violet-200/70 shadow-2xl shadow-violet-900/20 bg-white/95 backdrop-blur-xl"
           >
             {/* Header */}
             <div
@@ -294,7 +294,7 @@ const AssistantWidget: React.FC = () => {
               className="flex-1 overflow-y-auto px-4 py-4 space-y-3 text-sm"
               style={{
                 background:
-                  'linear-gradient(180deg, rgba(250,245,255,0.8) 0%, rgba(255,250,252,0.9) 100%)',
+                  'linear-gradient(180deg, #160D24 0%, #1C1230 100%)',
               }}
             >
               {turns.length === 0 && !pendingAnswer && (
