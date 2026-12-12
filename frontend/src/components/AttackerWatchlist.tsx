@@ -160,6 +160,8 @@ const formatTimeAgo = (iso: string | null): string => {
   return `${d}d ago`;
 };
 
+const PAGE_SIZE = 24;
+
 const AttackerWatchlist: React.FC = () => {
   const [profiles, setProfiles] = useState<AttackerProfile[]>([]);
   const [killChains, setKillChains] = useState<KillChain[]>([]);
@@ -172,6 +174,7 @@ const AttackerWatchlist: React.FC = () => {
   const [tierFilter, setTierFilter] = useState<'ALL' | 'SCRIPT_KIDDIE' | 'INTERMEDIATE' | 'ADVANCED'>('ALL');
   const [countryFilter, setCountryFilter] = useState<string>('ALL');
   const [sortBy, setSortBy] = useState<'events' | 'recent' | 'severity'>('events');
+  const [page, setPage] = useState(1);
 
   useEffect(() => {
     let cancelled = false;
@@ -239,6 +242,27 @@ const AttackerWatchlist: React.FC = () => {
     }
     return list;
   }, [profiles, searchIp, tierFilter, countryFilter, sortBy]);
+
+  // Reset to the first page whenever the filtered/sorted set changes, so you
+  // never land on an out-of-range page after narrowing the list.
+  useEffect(() => { setPage(1); }, [searchIp, tierFilter, countryFilter, sortBy]);
+
+  const totalPages = Math.max(1, Math.ceil(filtered.length / PAGE_SIZE));
+  const pageSafe = Math.min(page, totalPages);
+  // Only the current page is rendered. The watchlist can hold thousands of
+  // profiles (2.6k+ in production), one animated card each; rendering them all
+  // at once froze the tab. Filters/sort/search still run over the FULL set
+  // above - we just slice the visible window here, so no figure changes.
+  const paged = useMemo(
+    () => filtered.slice((pageSafe - 1) * PAGE_SIZE, pageSafe * PAGE_SIZE),
+    [filtered, pageSafe]
+  );
+  // O(1) kill-chain lookup instead of killChains.find() per card.
+  const killChainByIp = useMemo(() => {
+    const m = new Map<string, KillChain>();
+    killChains.forEach((k) => m.set(k.sourceIp, k));
+    return m;
+  }, [killChains]);
 
   const tierCounts = useMemo(() => {
     const c = { SCRIPT_KIDDIE: 0, INTERMEDIATE: 0, ADVANCED: 0 };
@@ -415,10 +439,10 @@ const AttackerWatchlist: React.FC = () => {
           className="grid grid-cols-1 md:grid-cols-2 xl:grid-cols-3 gap-4"
         >
           <AnimatePresence>
-            {filtered.map((p) => {
+            {paged.map((p) => {
               const ts = tierStyle(p.sophistication);
               const expanded = expandedIp === p.sourceIp;
-              const chain = killChains.find((k) => k.sourceIp === p.sourceIp);
+              const chain = killChainByIp.get(p.sourceIp);
 
               return (
                 <motion.div
@@ -649,6 +673,39 @@ const AttackerWatchlist: React.FC = () => {
             })}
           </AnimatePresence>
         </motion.div>
+      )}
+
+      {filtered.length > PAGE_SIZE && (
+        <div className="flex items-center justify-between gap-3 pt-1">
+          <p className="text-xs text-slate-500">
+            Showing{' '}
+            <span className="font-semibold text-slate-700">
+              {(pageSafe - 1) * PAGE_SIZE + 1}–{Math.min(pageSafe * PAGE_SIZE, filtered.length)}
+            </span>{' '}
+            of <span className="font-semibold text-slate-700">{filtered.length}</span> attackers
+          </p>
+          <div className="flex items-center gap-2">
+            <button
+              type="button"
+              onClick={() => setPage((p) => Math.max(1, p - 1))}
+              disabled={pageSafe <= 1}
+              className="px-3 py-1.5 text-xs font-semibold rounded-lg ring-1 ring-slate-200 bg-white text-slate-700 hover:bg-slate-50 disabled:opacity-40 disabled:cursor-not-allowed"
+            >
+              Previous
+            </button>
+            <span className="text-xs font-semibold text-slate-600 tabular-nums">
+              {pageSafe} / {totalPages}
+            </span>
+            <button
+              type="button"
+              onClick={() => setPage((p) => Math.min(totalPages, p + 1))}
+              disabled={pageSafe >= totalPages}
+              className="px-3 py-1.5 text-xs font-semibold rounded-lg ring-1 ring-slate-200 bg-white text-slate-700 hover:bg-slate-50 disabled:opacity-40 disabled:cursor-not-allowed"
+            >
+              Next
+            </button>
+          </div>
+        </div>
       )}
     </div>
   );
