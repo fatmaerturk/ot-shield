@@ -356,6 +356,15 @@ body {
 /* --- Surfaces: white/gray cards -> dark --- */
 .bg-white { background-color: var(--ots-surface) !important; color: var(--ots-text); box-shadow: 0 1px 2px rgba(0,0,0,.4); }
 .bg-white:hover { box-shadow: 0 6px 18px -6px rgba(0,0,0,.6); }
+/* Translucent white surfaces: Tailwind compiles bg-white/95 etc. to a
+   DIFFERENT class (.bg-white\/95) that the plain .bg-white rule never matches,
+   so glassy panels (e.g. the OTShield Copilot widget body + its input bar, which
+   use bg-white/95 and bg-white/90) stayed light on the always-dark theme. Map
+   the opacity variants to the same dark surface as their opaque sibling. */
+.bg-white\/95, .bg-white\/90, .bg-white\/80, .bg-white\/70, .bg-white\/60 {
+  background-color: var(--ots-surface) !important;
+  color: var(--ots-text);
+}
 .bg-gray-50, .bg-slate-50 { background-color: var(--ots-bg-2) !important; }
 /* Same pale surfaces at reduced opacity (nested cards/rows) -> a slightly
    raised dark so they separate from the panel instead of showing as grey. */
