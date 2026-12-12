@@ -154,6 +154,10 @@ export const threatIntelService = {
     api.get<{ asnDbAvailable: boolean; torNodes: number; torUpdatedAt: string | null }>('/api/threat-intel/ip-intel/status').then(r => r.data),
   classifyIp: (ip: string) =>
     api.get<IpAnonymity>(`/api/threat-intel/ip-intel/classify`, { params: { ip } }).then(r => r.data),
+  // Classify many IPs in one request - avoids a per-IP GET burst that stalls
+  // behind the browser's 6-connection limit on a high-latency link.
+  classifyIpsBatch: (ips: string[]) =>
+    api.post<Record<string, IpAnonymity>>(`/api/threat-intel/ip-intel/classify-batch`, ips).then(r => r.data),
 };
 
 export interface IpAnonymity {

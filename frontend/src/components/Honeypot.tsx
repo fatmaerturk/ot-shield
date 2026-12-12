@@ -407,16 +407,14 @@ const Honeypot: React.FC = () => {
     if (missing.length === 0) return;
     let cancelled = false;
     (async () => {
-      const results = await Promise.all(missing.map(async (ip) => {
-        try { return [ip, await threatIntelService.classifyIp(ip)] as const; }
-        catch { return null; }
-      }));
-      if (cancelled) return;
-      setAnonByIp(prev => {
-        const next = { ...prev };
-        for (const r of results) if (r) next[r[0]] = r[1];
-        return next;
-      });
+      try {
+        // One batch request instead of one GET per IP: the old per-IP burst
+        // (~15 top attackers) queued behind the browser's 6-connection limit
+        // over the transatlantic link, adding ~seconds to first paint.
+        const map = await threatIntelService.classifyIpsBatch(missing);
+        if (cancelled) return;
+        setAnonByIp(prev => ({ ...prev, ...map }));
+      } catch { /* badges stay blank; non-critical */ }
     })();
     return () => { cancelled = true; };
     // eslint-disable-next-line react-hooks/exhaustive-deps

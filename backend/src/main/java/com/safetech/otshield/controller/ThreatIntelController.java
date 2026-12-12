@@ -34,6 +34,25 @@ public class ThreatIntelController {
         return ResponseEntity.ok(ipAnonymityService.classify(ip).toMap());
     }
 
+    /**
+     * Classify many IPs in ONE round trip. The Attack Intelligence page needs the
+     * connection nature of all ~15 top attackers at once; firing a per-IP GET for
+     * each stalled behind the browser's 6-connection limit over the high-latency
+     * link (~15 calls → several serial waves). Returns an ip -> classification map.
+     */
+    @PostMapping("/ip-intel/classify-batch")
+    public ResponseEntity<Map<String, Object>> classifyIps(@RequestBody List<String> ips) {
+        Map<String, Object> out = new java.util.LinkedHashMap<>();
+        if (ips != null) {
+            ips.stream()
+               .filter(ip -> ip != null && !ip.isBlank())
+               .distinct()
+               .limit(100)
+               .forEach(ip -> out.put(ip, ipAnonymityService.classify(ip).toMap()));
+        }
+        return ResponseEntity.ok(out);
+    }
+
     @GetMapping("/attackers")
     public ResponseEntity<List<AttackerIntelSummaryDTO>> list(
             @RequestParam(required = false) String country,
