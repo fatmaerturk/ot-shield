@@ -15,11 +15,14 @@ public class ThreatIntelController {
 
     private final ThreatIntelService service;
     private final com.safetech.otshield.service.IpAnonymityService ipAnonymityService;
+    private final com.safetech.otshield.service.intel.AptOverlapService aptOverlapService;
 
     public ThreatIntelController(ThreatIntelService service,
-                                 com.safetech.otshield.service.IpAnonymityService ipAnonymityService) {
+                                 com.safetech.otshield.service.IpAnonymityService ipAnonymityService,
+                                 com.safetech.otshield.service.intel.AptOverlapService aptOverlapService) {
         this.service = service;
         this.ipAnonymityService = ipAnonymityService;
+        this.aptOverlapService = aptOverlapService;
     }
 
     /** IP-intel feed status (ASN DB loaded? Tor node count?). */
@@ -65,6 +68,17 @@ public class ThreatIntelController {
     public ResponseEntity<AttackerIntelDetailDTO> detail(@PathVariable String ip) {
         AttackerIntelDetailDTO d = service.getAttackerDetail(ip);
         return d == null ? ResponseEntity.notFound().build() : ResponseEntity.ok(d);
+    }
+
+    /**
+     * Candidate APT / threat-group TTP overlap for one attacker IP.
+     * TTP-similarity only (ATT&CK for ICS technique overlap), NOT attribution:
+     * returns closest catalog groups with an explicit confidence + caveat, or a
+     * NO_OVERLAP / INSUFFICIENT_DATA verdict for the common commodity-scanning case.
+     */
+    @GetMapping("/attackers/{ip}/apt-overlap")
+    public ResponseEntity<Map<String, Object>> aptOverlap(@PathVariable String ip) {
+        return ResponseEntity.ok(aptOverlapService.overlapForIp(ip));
     }
 
     @GetMapping("/ttp-matrix")

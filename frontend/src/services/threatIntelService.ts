@@ -83,6 +83,37 @@ export interface AttackerIntelDetail {
   iocHighlights: string[];
 }
 
+// ---- Candidate APT / threat-group TTP overlap (similarity, NOT attribution) ----
+export interface AptTechniqueView {
+  id: string;
+  label: string;
+  ubiquitous: boolean;
+}
+
+export interface AptCandidate {
+  groupId: string;
+  name: string;
+  aliases: string[];
+  score: number;                 // 0..1
+  confidence: 'Moderate' | 'Low' | 'Speculative';
+  matchedTechniques: AptTechniqueView[];
+  targetedSectors: string[];
+  reference: string;
+  basis: string;
+}
+
+export interface AptOverlap {
+  sourceIp: string;
+  method: string;
+  disclaimer: string;
+  totalEvents: number;
+  verdict: 'CANDIDATE_OVERLAP' | 'NO_OVERLAP' | 'INSUFFICIENT_DATA';
+  summary: string;
+  observedTechniques: AptTechniqueView[];
+  protocols?: string[];
+  candidates: AptCandidate[];
+}
+
 export type IocExportFormat = 'STIX' | 'CSV' | 'PLAIN';
 
 export interface IocExportRequest {
@@ -133,6 +164,10 @@ export const threatIntelService = {
 
   getMatrix: () =>
     api.get<TtpMatrix>('/api/threat-intel/ttp-matrix').then(r => r.data),
+
+  // Candidate APT / threat-group TTP overlap for one attacker IP (similarity, not attribution).
+  getAptOverlap: (ip: string) =>
+    api.get<AptOverlap>(`/api/threat-intel/attackers/${encodeURIComponent(ip)}/apt-overlap`).then(r => r.data),
 
   listCampaigns: () =>
     api.get<CampaignCluster[]>('/api/threat-intel/campaigns').then(r => r.data),

@@ -9,6 +9,7 @@ import AttackerList from './threatintel/AttackerList';
 import TtpMatrixCanvas from './threatintel/TtpMatrixCanvas';
 import CampaignPanel from './threatintel/CampaignPanel';
 import IocExportDrawer from './threatintel/IocExportDrawer';
+import AptOverlapCard from './threatintel/AptOverlapCard';
 import { Icon, PageHero } from './theme';
 
 const ThreatIntelAttackers: React.FC = () => {
@@ -269,6 +270,8 @@ const ThreatIntelAttackers: React.FC = () => {
             {detail && (
               <FingerprintMiniCard detail={detail} />
             )}
+
+            <AptOverlapCard ip={selectedIp} />
 
             <div className="mt-3">
               <CampaignPanel
