@@ -1,6 +1,7 @@
 import React, { useEffect, useMemo, useState } from 'react';
 import { motion, AnimatePresence, Variants } from 'framer-motion';
 import api from '../services/api';
+import AlertingSettings from './AlertingSettings';
 import {
   UserCircleIcon,
   PaintBrushIcon,
@@ -737,25 +738,7 @@ const Settings: React.FC = () => {
               )}
 
               {/* ───── ALERTS ───── */}
-              {tab === 'alerts' && (
-                <>
-                  <Card title="Alert thresholds" description="Decide which honeypot events become alerts.">
-                    <Select label="Minimum severity to alert" value={settings.alertSeverityFloor ?? 'MEDIUM'} onChange={(v) => updateSetting('alertSeverityFloor', v)}
-                      options={[
-                        { value: 'LOW', label: 'LOW (every event becomes an alert)' },
-                        { value: 'MEDIUM', label: 'MEDIUM (default - recommended)' },
-                        { value: 'HIGH', label: 'HIGH (critical only)' },
-                        { value: 'CRITICAL', label: 'CRITICAL (rare, very noisy)' },
-                      ]} />
-                  </Card>
-                  <Card title="Notifications" description="Where alerts get delivered besides the in-app inbox.">
-                    <Toggle label="Email notifications" value={!!settings.emailNotifications} onChange={(v) => updateSetting('emailNotifications', v)} />
-                    <div className="mt-4">
-                      <Input label="Slack webhook URL" value={settings.slackWebhook ?? ''} onChange={(v) => updateSetting('slackWebhook', v)} placeholder="https://hooks.slack.com/services/..." />
-                    </div>
-                  </Card>
-                </>
-              )}
+              {tab === 'alerts' && <AlertingSettings />}
 
               {/* ───── TUNNEL ───── */}
               {tab === 'tunnel' && (

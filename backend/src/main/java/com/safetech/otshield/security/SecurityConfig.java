@@ -96,6 +96,9 @@ public class SecurityConfig {
             // All other user administration (list/create/update/delete/suspend/
             // role-change/unlock) is ADMIN only.
             .requestMatchers("/api/users/**").hasRole("ADMIN")
+            // Outbound alert-notification config holds a sensitive webhook URL and
+            // controls who gets paged, so it is ADMIN only (config + test + log).
+            .requestMatchers("/api/alerting/**").hasRole("ADMIN")
             // Everything else (cases, decoy, deception, settings, research,
             // engage, threat-intel, compliance, conpot, honeytoken management,
             // ...) now requires an authenticated user. The frontend attaches the
