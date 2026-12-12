@@ -207,8 +207,37 @@ public class ThreatIntelService {
         return out;
     }
 
-    /** Full intel detail for a single attacker. */
+    // getAttackerDetail is the second-heaviest call on this page (another full
+    // engagement sort + per-engagement hydrate + fingerprint + campaign lookup) and
+    // fires on EVERY attacker selection, including the auto-select on load. The decoy
+    // fabric only refreshes every 60s, so a detail recomputed within that window is
+    // identical. Cache per IP for that window; bounded so selecting many distinct IPs
+    // over long uptime can't grow it without limit.
+    private static final long DETAIL_TTL_MS = 60_000L;
+    private static final int DETAIL_CACHE_MAX = 300;
+    private record CachedDetail(AttackerIntelDetailDTO detail, long at) {}
+    private final java.util.concurrent.ConcurrentHashMap<String, CachedDetail> detailCache =
+        new java.util.concurrent.ConcurrentHashMap<>();
+
+    /** Full intel detail for a single attacker (cached per IP ~60s). */
     public AttackerIntelDetailDTO getAttackerDetail(String ip) {
+        if (ip == null) return null;
+        long now = System.currentTimeMillis();
+        CachedDetail c = detailCache.get(ip);
+        if (c != null && (now - c.at()) < DETAIL_TTL_MS) {
+            return c.detail();
+        }
+        AttackerIntelDetailDTO fresh = computeAttackerDetail(ip);
+        if (fresh != null) {
+            if (detailCache.size() >= DETAIL_CACHE_MAX) {
+                detailCache.entrySet().removeIf(e -> (now - e.getValue().at()) >= DETAIL_TTL_MS);
+            }
+            detailCache.put(ip, new CachedDetail(fresh, now));
+        }
+        return fresh;
+    }
+
+    private AttackerIntelDetailDTO computeAttackerDetail(String ip) {
         AttackerProfileDTO p = decoyService.getAttacker(ip);
         if (p == null) return null;
 
