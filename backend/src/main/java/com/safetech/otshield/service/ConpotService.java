@@ -39,6 +39,10 @@ public class ConpotService {
     private static final long STATS_CACHE_TTL_MS = 10_000;
     private volatile Map<String, Object> statsCache;
     private volatile long statsCacheAt;
+    // Guards the background (stale-while-revalidate) recompute so only one runs
+    // at a time no matter how many tabs poll getStatistics() concurrently.
+    private final java.util.concurrent.atomic.AtomicBoolean statsRefreshing =
+        new java.util.concurrent.atomic.AtomicBoolean(false);
 
     /** Optional: full path to Python executable if not in PATH (e.g. C:\\Python311\\python.exe). */
     @Value("${conpot.python.path:}")
@@ -777,11 +781,42 @@ public class ConpotService {
      *   recentEvents (last 50 events from DB).
      */
     public Map<String, Object> getStatistics() {
-        long cacheNow = System.currentTimeMillis();
-        Map<String, Object> cachedStats = statsCache;
-        if (cachedStats != null && cacheNow - statsCacheAt < STATS_CACHE_TTL_MS) {
-            return cachedStats;
+        long now = System.currentTimeMillis();
+        Map<String, Object> cached = statsCache;
+        if (cached != null && now - statsCacheAt < STATS_CACHE_TTL_MS) {
+            return cached;              // fresh - serve as-is
         }
+        if (cached == null) {
+            // First ever call: compute once synchronously so there is a snapshot to serve.
+            Map<String, Object> first = computeStatistics();
+            statsCache = first;
+            statsCacheAt = System.currentTimeMillis();
+            return first;
+        }
+        // Stale: serve the last snapshot immediately and refresh OFF the request
+        // thread, so the ~126K-row scan + per-row regex never blocks a poll. The
+        // Conpot Monitor polls every 5s (TTL 10s), so a cache miss would otherwise
+        // land on ~every other poll. Only one background refresh runs at a time.
+        if (statsRefreshing.compareAndSet(false, true)) {
+            java.util.concurrent.CompletableFuture.runAsync(() -> {
+                try {
+                    Map<String, Object> f = computeStatistics();
+                    statsCache = f;
+                    statsCacheAt = System.currentTimeMillis();
+                } catch (Exception ignored) {
+                    // keep serving the last good snapshot on any transient error
+                } finally {
+                    statsRefreshing.set(false);
+                }
+            });
+        }
+        return cached;
+    }
+
+    /** Builds the Conpot monitor statistics from the full honeypot_logs table.
+     *  Heavy (full-table scan + per-row regex); always invoked via the cache in
+     *  getStatistics(), on a background thread once warmed. */
+    private Map<String, Object> computeStatistics() {
         Map<String, Object> stats = new HashMap<>();
         // Apply the same internal-noise filter used by /api/honeypot/stats
         // and /api/honeypot/ttp-analysis so all three endpoints agree on
@@ -926,8 +961,6 @@ public class ConpotService {
         stats.put("hourlySeries", hourlySeries);
         stats.put("recentEvents", recentEvents);
 
-        statsCache = stats;
-        statsCacheAt = cacheNow;
         return stats;
     }
     
