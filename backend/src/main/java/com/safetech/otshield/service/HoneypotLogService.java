@@ -253,6 +253,11 @@ public class HoneypotLogService {
     private static final long STATS_CACHE_TTL_MS = 120_000L;
     private final java.util.concurrent.ConcurrentHashMap<Integer, Object[]> statsCache
         = new java.util.concurrent.ConcurrentHashMap<>();
+    // Guards the single background recompute of the all-time (-1) snapshot, so a
+    // burst of concurrent requests past the TTL triggers at most one full-table
+    // scan while they all keep being served the last good snapshot.
+    private final java.util.concurrent.atomic.AtomicBoolean allTimeStatsRefreshing
+        = new java.util.concurrent.atomic.AtomicBoolean(false);
 
     /**
      * @param sinceDays when non-null and positive, restrict every statistic to
@@ -265,12 +270,37 @@ public class HoneypotLogService {
         Object[] entry = statsCache.get(key);
         if (entry != null) {
             // Bounded ranges: always serve cache (the sweep keeps them <60s fresh,
-            // off the request path). All-time: serve only within the TTL, else
-            // fall through and recompute lazily on this thread.
-            if (key > 0 || System.currentTimeMillis() - (long) entry[1] < STATS_CACHE_TTL_MS) {
+            // off the request path).
+            if (key > 0) {
                 return (Map<String, Object>) entry[0];
             }
+            // All-time (-1 / 0): within the TTL, serve cache. Past the TTL, still
+            // serve the stale snapshot IMMEDIATELY and recompute off the request
+            // thread (stale-while-revalidate). The all-time range is a full-table
+            // scan (~1.9s) and is deliberately not in the @Scheduled sweep, so the
+            // Attack Intelligence page - which asks for all-time - used to eat that
+            // recompute synchronously on first load after each TTL lapse. Figures
+            // are identical; only the instant the refresh lands differs.
+            if (System.currentTimeMillis() - (long) entry[1] < STATS_CACHE_TTL_MS) {
+                return (Map<String, Object>) entry[0];
+            }
+            if (allTimeStatsRefreshing.compareAndSet(false, true)) {
+                final Integer refreshKey = key;
+                java.util.concurrent.CompletableFuture.runAsync(() -> {
+                    try {
+                        Map<String, Object> fresh = computeStats(refreshKey);
+                        statsCache.put(refreshKey, new Object[]{ fresh, System.currentTimeMillis() });
+                    } catch (Exception ignored) {
+                        /* keep serving the last good snapshot; next access retries */
+                    } finally {
+                        allTimeStatsRefreshing.set(false);
+                    }
+                });
+            }
+            return (Map<String, Object>) entry[0];
         }
+        // First access for this key: nothing cached yet, so compute once on this
+        // thread (unavoidable cold start), then every later access is served warm.
         Map<String, Object> stats = computeStats(sinceDays);
         statsCache.put(key, new Object[]{ stats, System.currentTimeMillis() });
         return stats;
