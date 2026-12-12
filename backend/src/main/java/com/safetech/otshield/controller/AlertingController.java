@@ -34,13 +34,11 @@ public class AlertingController {
         return ResponseEntity.ok(dispatch.getConfig());
     }
 
-    /** Update config. Omit/blank webhookUrl to keep the stored one unchanged. */
+    /** Update webhook + email config. Secret fields (webhookUrl, emailPassword) are
+     *  write-only: omit/blank to keep the stored value. */
     @PutMapping("/config")
     public ResponseEntity<Map<String, Object>> updateConfig(@RequestBody Map<String, Object> body) {
-        Boolean enabled = body.get("webhookEnabled") instanceof Boolean b ? b : null;
-        String url = body.get("webhookUrl") instanceof String s ? s : null;
-        String minSeverity = body.get("minSeverity") instanceof String s ? s : null;
-        return ResponseEntity.ok(dispatch.updateConfig(enabled, url, minSeverity));
+        return ResponseEntity.ok(dispatch.updateConfig(body));
     }
 
     /** Send a clearly-labelled test message to the configured webhook now. */

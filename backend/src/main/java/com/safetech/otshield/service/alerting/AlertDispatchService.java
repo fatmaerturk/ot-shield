@@ -11,6 +11,8 @@ import com.safetech.otshield.repository.AlertRepository;
 import com.safetech.otshield.repository.AppSettingRepository;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
+import org.springframework.mail.SimpleMailMessage;
+import org.springframework.mail.javamail.JavaMailSenderImpl;
 import org.springframework.scheduling.annotation.Scheduled;
 import org.springframework.stereotype.Service;
 
@@ -22,10 +24,12 @@ import java.time.Duration;
 import java.time.LocalDateTime;
 import java.time.format.DateTimeFormatter;
 import java.util.ArrayList;
+import java.util.Arrays;
 import java.util.Comparator;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.Properties;
 
 /**
  * Real-time outbound alert notifications.
@@ -34,17 +38,19 @@ import java.util.Map;
  * {@code HoneypotLogService} and stored as {@link Alert} rows. Until now nothing
  * pushed them to a human - they only sat in the dashboard. This service polls for
  * NEW alerts at or above a configured severity floor and delivers a compact
- * message to an outbound webhook (Slack / Microsoft Teams / any endpoint that
- * accepts a {@code {"text": ...}} JSON body).
+ * message to two optional channels: an outbound webhook (Slack / Microsoft Teams /
+ * any endpoint that accepts a {@code {"text": ...}} JSON body) and email over SMTP.
+ * Each enabled+configured channel is delivered independently and logged separately.
  *
  * <p>Design constraints:
  * <ul>
  *   <li><b>No fabricated delivery.</b> A notification is marked SENT only when the
- *       endpoint actually returned a 2xx; otherwise it is FAILED with the real
- *       error. The delivery log ({@link AlertNotification}) is the honest record.</li>
- *   <li><b>No secrets in git.</b> The webhook URL is runtime configuration stored
- *       in {@code app_settings} (DB), never in source or application.properties. It
- *       is masked whenever read back through the API.</li>
+ *       webhook returned a 2xx / the SMTP send succeeded; otherwise it is FAILED with
+ *       the real error. The delivery log ({@link AlertNotification}) is the honest
+ *       record.</li>
+ *   <li><b>No secrets in git.</b> The webhook URL and SMTP password are runtime
+ *       configuration stored in {@code app_settings} (DB), never in source or
+ *       application.properties, and are never returned in full through the API.</li>
  *   <li><b>No backlog flood.</b> On the very first run the watermark is initialised
  *       to "now", so enabling the feature never blasts the entire alert history -
  *       only alerts raised from that point forward are delivered.</li>
@@ -62,6 +68,17 @@ public class AlertDispatchService {
     private static final String K_WEBHOOK_ENABLED = "alert.webhook.enabled";
     private static final String K_MIN_SEVERITY = "alert.min.severity";
     private static final String K_WATERMARK = "alert.dispatch.watermark";
+
+    // Email (SMTP) channel. Password is stored like the webhook URL: in app_settings
+    // (DB), never git, and never returned in full through the API.
+    private static final String K_EMAIL_ENABLED = "alert.email.enabled";
+    private static final String K_EMAIL_HOST = "alert.email.host";
+    private static final String K_EMAIL_PORT = "alert.email.port";
+    private static final String K_EMAIL_USERNAME = "alert.email.username";
+    private static final String K_EMAIL_PASSWORD = "alert.email.password";
+    private static final String K_EMAIL_FROM = "alert.email.from";
+    private static final String K_EMAIL_TO = "alert.email.to";
+    private static final String K_EMAIL_STARTTLS = "alert.email.starttls";
 
     // Guard rail: never deliver more than this many in a single sweep, so a burst
     // of honeypot activity can't turn into a notification storm.
@@ -91,13 +108,13 @@ public class AlertDispatchService {
     @Scheduled(fixedDelay = 60_000L, initialDelay = 45_000L)
     public void dispatchNewAlerts() {
         try {
-            if (!isWebhookEnabled()) return;
-            String url = rawWebhookUrl();
-            if (url == null || url.isBlank()) return;
+            boolean webhookOn = isWebhookEnabled() && hasText(rawWebhookUrl());
+            boolean emailOn = isEmailEnabled() && emailConfigured();
+            if (!webhookOn && !emailOn) return;
 
             LocalDateTime watermark = watermark();
             if (watermark == null) {
-                // First ever run with the feature live: start fresh from now so we
+                // First ever run with any channel live: start fresh from now so we
                 // never dispatch the whole historical backlog of alerts.
                 setWatermark(LocalDateTime.now());
                 return;
@@ -115,12 +132,20 @@ public class AlertDispatchService {
             boolean capped = candidates.size() > MAX_PER_RUN;
             List<Alert> toSend = capped ? candidates.subList(0, MAX_PER_RUN) : candidates;
 
+            String url = rawWebhookUrl();
             LocalDateTime newWatermark = watermark;
             int sent = 0, failed = 0;
             for (Alert a : toSend) {
-                DeliveryResult r = deliverWebhook(url, buildMessage(a));
-                recordNotification(a, maskUrl(url), r);
-                if (r.ok) sent++; else failed++;
+                if (webhookOn) {
+                    DeliveryResult r = deliverWebhook(url, buildMessage(a));
+                    recordNotification(a, AlertNotification.NotificationType.WEBHOOK, maskUrl(url), r);
+                    if (r.ok) sent++; else failed++;
+                }
+                if (emailOn) {
+                    DeliveryResult r = deliverEmail(a);
+                    recordNotification(a, AlertNotification.NotificationType.EMAIL, getSetting(K_EMAIL_TO), r);
+                    if (r.ok) sent++; else failed++;
+                }
                 if (a.getCreatedAt().isAfter(newWatermark)) newWatermark = a.getCreatedAt();
             }
             // Advance the watermark only over alerts we actually processed, so a
@@ -146,47 +171,118 @@ public class AlertDispatchService {
         for (AlertSeverity s : AlertSeverity.values()) sevs.add(s.name());
         m.put("availableSeverities", sevs);
         m.put("maxPerSweep", MAX_PER_RUN);
+        // Email channel (password never returned; only whether it is set).
+        m.put("emailEnabled", isEmailEnabled());
+        m.put("emailConfigured", emailConfigured());
+        m.put("emailHost", orEmpty(getSetting(K_EMAIL_HOST)));
+        m.put("emailPort", emailPort());
+        m.put("emailUsername", orEmpty(getSetting(K_EMAIL_USERNAME)));
+        m.put("emailPasswordSet", hasText(getSetting(K_EMAIL_PASSWORD)));
+        m.put("emailFrom", orEmpty(getSetting(K_EMAIL_FROM)));
+        m.put("emailTo", orEmpty(getSetting(K_EMAIL_TO)));
+        m.put("emailStartTls", emailStartTls());
         return m;
     }
 
-    public Map<String, Object> updateConfig(Boolean enabled, String url, String minSeverity) {
-        if (enabled != null) putSetting(K_WEBHOOK_ENABLED, Boolean.toString(enabled));
-        // Only overwrite the URL when a non-blank value is supplied, so toggling
-        // enabled on/off from the UI (which never echoes the real URL back) does
-        // not wipe a previously stored endpoint.
-        if (url != null && !url.isBlank()) putSetting(K_WEBHOOK_URL, url.trim());
-        if (minSeverity != null && !minSeverity.isBlank()) {
+    private static String orEmpty(String s) {
+        return s == null ? "" : s;
+    }
+
+    public Map<String, Object> updateConfig(Map<String, Object> body) {
+        // ----- webhook -----
+        Boolean whEnabled = asBool(body.get("webhookEnabled"));
+        if (whEnabled != null) putSetting(K_WEBHOOK_ENABLED, whEnabled.toString());
+        // Secret, write-only: only overwrite when a non-blank value is supplied, so
+        // toggling from the UI (which never echoes the real URL back) does not wipe it.
+        String url = asStr(body.get("webhookUrl"));
+        if (hasText(url)) putSetting(K_WEBHOOK_URL, url.trim());
+        String minSeverity = asStr(body.get("minSeverity"));
+        if (hasText(minSeverity)) {
             AlertSeverity parsed = parseSeverity(minSeverity);
             if (parsed != null) putSetting(K_MIN_SEVERITY, parsed.name());
         }
+
+        // ----- email (SMTP) -----
+        Boolean emEnabled = asBool(body.get("emailEnabled"));
+        if (emEnabled != null) putSetting(K_EMAIL_ENABLED, emEnabled.toString());
+        // Non-secret fields are form-authoritative: whatever the form submits wins
+        // (the config GET echoes them, so they round-trip).
+        if (body.containsKey("emailHost")) putSetting(K_EMAIL_HOST, trimOrEmpty(asStr(body.get("emailHost"))));
+        if (body.containsKey("emailPort")) {
+            String p = body.get("emailPort") == null ? "" : String.valueOf(body.get("emailPort")).trim();
+            if (hasText(p)) putSetting(K_EMAIL_PORT, p);
+        }
+        if (body.containsKey("emailUsername")) putSetting(K_EMAIL_USERNAME, trimOrEmpty(asStr(body.get("emailUsername"))));
+        if (body.containsKey("emailFrom")) putSetting(K_EMAIL_FROM, trimOrEmpty(asStr(body.get("emailFrom"))));
+        if (body.containsKey("emailTo")) putSetting(K_EMAIL_TO, trimOrEmpty(asStr(body.get("emailTo"))));
+        Boolean tls = asBool(body.get("emailStartTls"));
+        if (tls != null) putSetting(K_EMAIL_STARTTLS, tls.toString());
+        // Password is secret + write-only: only set when a non-blank value is supplied.
+        String pass = asStr(body.get("emailPassword"));
+        if (hasText(pass)) putSetting(K_EMAIL_PASSWORD, pass);
+
         return getConfig();
     }
 
-    /** Sends a clearly-labelled test message to the configured webhook right now. */
+    private static Boolean asBool(Object o) {
+        if (o instanceof Boolean b) return b;
+        if (o instanceof String s && (s.equalsIgnoreCase("true") || s.equalsIgnoreCase("false"))) {
+            return Boolean.valueOf(s);
+        }
+        return null;
+    }
+
+    private static String asStr(Object o) {
+        return o instanceof String s ? s : null;
+    }
+
+    private static String trimOrEmpty(String s) {
+        return s == null ? "" : s.trim();
+    }
+
+    /** Sends a clearly-labelled test to every CONFIGURED channel right now (even if
+     *  not enabled yet), returning a real per-channel result so the operator can
+     *  confirm wiring before turning delivery on. */
     public Map<String, Object> sendTest() {
         Map<String, Object> out = new LinkedHashMap<>();
-        String url = rawWebhookUrl();
-        if (url == null || url.isBlank()) {
-            out.put("ok", false);
-            out.put("error", "No webhook URL configured");
-            return out;
-        }
         String text = "OTShield test alert - if you can read this, outbound alert "
                 + "notifications are wired up correctly. No real threat is associated "
                 + "with this message.";
-        DeliveryResult r = deliverWebhook(url, text);
-        out.put("ok", r.ok);
-        out.put("statusCode", r.statusCode);
-        out.put("target", maskUrl(url));
-        if (r.error != null) out.put("error", r.error);
+        boolean any = false;
+
+        String url = rawWebhookUrl();
+        if (hasText(url)) {
+            DeliveryResult r = deliverWebhook(url, text);
+            Map<String, Object> w = new LinkedHashMap<>();
+            w.put("ok", r.ok);
+            w.put("statusCode", r.statusCode);
+            w.put("target", maskUrl(url));
+            if (r.error != null) w.put("error", r.error);
+            out.put("webhook", w);
+            any = true;
+        }
+        if (emailConfigured()) {
+            DeliveryResult r = deliverEmail("[OTShield] Test alert", text);
+            Map<String, Object> e = new LinkedHashMap<>();
+            e.put("ok", r.ok);
+            e.put("target", getSetting(K_EMAIL_TO));
+            if (r.error != null) e.put("error", r.error);
+            out.put("email", e);
+            any = true;
+        }
+        if (!any) {
+            out.put("ok", false);
+            out.put("error", "No channel configured (set a webhook URL, or SMTP host + recipient).");
+        }
         return out;
     }
 
     /** Recent delivery attempts (honest log), newest first. */
     public List<Map<String, Object>> recentDeliveries(int limit) {
         int cap = Math.max(1, Math.min(limit, 200));
-        List<AlertNotification> all = notifRepo.findByNotificationType(
-                AlertNotification.NotificationType.WEBHOOK);
+        List<AlertNotification> all = notifRepo.findByNotificationTypeIn(List.of(
+                AlertNotification.NotificationType.WEBHOOK,
+                AlertNotification.NotificationType.EMAIL));
         all.sort(Comparator.comparing(
                 AlertNotification::getCreatedAt,
                 Comparator.nullsLast(Comparator.reverseOrder())));
@@ -195,6 +291,7 @@ public class AlertDispatchService {
             if (out.size() >= cap) break;
             Map<String, Object> m = new LinkedHashMap<>();
             m.put("id", n.getId());
+            m.put("channel", n.getNotificationType() == null ? null : n.getNotificationType().name());
             m.put("status", n.getStatus() == null ? null : n.getStatus().name());
             m.put("subject", n.getSubject());
             m.put("recipient", n.getRecipient());
@@ -229,12 +326,70 @@ public class AlertDispatchService {
         }
     }
 
-    private void recordNotification(Alert alert, String maskedTarget, DeliveryResult r) {
+    private DeliveryResult deliverEmail(Alert a) {
+        return deliverEmail("[OTShield] " + severityTag(a) + shortTitle(a), buildMessage(a));
+    }
+
+    private DeliveryResult deliverEmail(String subject, String text) {
+        String host = getSetting(K_EMAIL_HOST);
+        String to = getSetting(K_EMAIL_TO);
+        if (!hasText(host) || !hasText(to)) {
+            return new DeliveryResult(false, 0, "SMTP host or recipient not configured");
+        }
+        try {
+            JavaMailSenderImpl sender = new JavaMailSenderImpl();
+            sender.setHost(host.trim());
+            int port = emailPort();
+            sender.setPort(port);
+            String user = getSetting(K_EMAIL_USERNAME);
+            String pass = getSetting(K_EMAIL_PASSWORD);
+            if (hasText(user)) sender.setUsername(user.trim());
+            if (hasText(pass)) sender.setPassword(pass);
+
+            Properties props = sender.getJavaMailProperties();
+            props.put("mail.smtp.auth", String.valueOf(hasText(user)));
+            if (port == 465) {
+                props.put("mail.smtp.ssl.enable", "true");
+            } else {
+                props.put("mail.smtp.starttls.enable", String.valueOf(emailStartTls()));
+            }
+            props.put("mail.smtp.connectiontimeout", "8000");
+            props.put("mail.smtp.timeout", "10000");
+            props.put("mail.smtp.writetimeout", "10000");
+
+            String from = hasText(getSetting(K_EMAIL_FROM)) ? getSetting(K_EMAIL_FROM).trim()
+                    : (hasText(user) ? user.trim() : "otshield@localhost");
+
+            SimpleMailMessage msg = new SimpleMailMessage();
+            msg.setFrom(from);
+            msg.setTo(Arrays.stream(to.split(","))
+                    .map(String::trim).filter(s -> !s.isEmpty()).toArray(String[]::new));
+            msg.setSubject(subject);
+            msg.setText(text);
+            sender.send(msg);
+            return new DeliveryResult(true, 0, null);
+        } catch (Exception e) {
+            return new DeliveryResult(false, 0, e.getClass().getSimpleName()
+                    + (e.getMessage() == null ? "" : ": " + truncate(e.getMessage(), 200)));
+        }
+    }
+
+    private String severityTag(Alert a) {
+        return "[" + (a.getSeverity() == null ? "?" : a.getSeverity().name()) + "] ";
+    }
+
+    private String shortTitle(Alert a) {
+        String t = a.getTitle() == null ? "Security alert" : a.getTitle();
+        return t.length() > 80 ? t.substring(0, 80) : t;
+    }
+
+    private void recordNotification(Alert alert, AlertNotification.NotificationType type,
+                                    String target, DeliveryResult r) {
         try {
             AlertNotification n = AlertNotification.builder()
                     .alert(alert)
-                    .notificationType(AlertNotification.NotificationType.WEBHOOK)
-                    .recipient(maskedTarget)
+                    .notificationType(type)
+                    .recipient(target)
                     .subject(alert.getTitle())
                     .message(buildMessage(alert))
                     .status(r.ok ? AlertNotification.NotificationStatus.SENT
@@ -275,6 +430,34 @@ public class AlertDispatchService {
 
     private String rawWebhookUrl() {
         return getSetting(K_WEBHOOK_URL);
+    }
+
+    private boolean isEmailEnabled() {
+        return "true".equalsIgnoreCase(getSetting(K_EMAIL_ENABLED));
+    }
+
+    /** Email is deliverable when at least an SMTP host and one recipient are set. */
+    private boolean emailConfigured() {
+        return hasText(getSetting(K_EMAIL_HOST)) && hasText(getSetting(K_EMAIL_TO));
+    }
+
+    private int emailPort() {
+        String v = getSetting(K_EMAIL_PORT);
+        if (!hasText(v)) return 587;
+        try {
+            return Integer.parseInt(v.trim());
+        } catch (NumberFormatException e) {
+            return 587;
+        }
+    }
+
+    private boolean emailStartTls() {
+        String v = getSetting(K_EMAIL_STARTTLS);
+        return v == null || "true".equalsIgnoreCase(v); // default on
+    }
+
+    private static boolean hasText(String s) {
+        return s != null && !s.isBlank();
     }
 
     private AlertSeverity minSeverity() {

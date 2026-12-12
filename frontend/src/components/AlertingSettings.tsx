@@ -32,6 +32,9 @@ const AlertingSettings: React.FC = () => {
   const [testing, setTesting] = useState(false);
   const [testResult, setTestResult] = useState<AlertTestResult | null>(null);
   const [err, setErr] = useState<string | null>(null);
+  const [emailForm, setEmailForm] = useState({ host: '', port: '587', username: '', from: '', to: '', startTls: true });
+  const [emailPassword, setEmailPassword] = useState('');
+  const [savingEmail, setSavingEmail] = useState(false);
 
   const loadDeliveries = useCallback(async () => {
     try {
@@ -47,6 +50,14 @@ const AlertingSettings: React.FC = () => {
     try {
       const c = await alertingService.getConfig();
       setCfg(c);
+      setEmailForm({
+        host: c.emailHost || '',
+        port: String(c.emailPort || 587),
+        username: c.emailUsername || '',
+        from: c.emailFrom || '',
+        to: c.emailTo || '',
+        startTls: c.emailStartTls,
+      });
       await loadDeliveries();
     } catch (e: any) {
       setErr(e?.response?.status === 403
@@ -74,6 +85,21 @@ const AlertingSettings: React.FC = () => {
     await patch({ webhookUrl: urlInput.trim() });
     setUrlInput('');
     setSavingUrl(false);
+  };
+
+  const saveEmail = async () => {
+    setSavingEmail(true);
+    await patch({
+      emailHost: emailForm.host.trim(),
+      emailPort: Number(emailForm.port) || 587,
+      emailUsername: emailForm.username.trim(),
+      emailFrom: emailForm.from.trim(),
+      emailTo: emailForm.to.trim(),
+      emailStartTls: emailForm.startTls,
+      ...(emailPassword.trim() ? { emailPassword: emailPassword } : {}),
+    });
+    setEmailPassword('');
+    setSavingEmail(false);
   };
 
   const runTest = async () => {
@@ -167,19 +193,33 @@ const AlertingSettings: React.FC = () => {
           <button
             type="button"
             onClick={runTest}
-            disabled={testing || !cfg?.webhookConfigured}
+            disabled={testing || (!cfg?.webhookConfigured && !cfg?.emailConfigured)}
             className="rounded-lg bg-indigo-600 px-4 py-2 text-sm font-semibold text-white disabled:opacity-40"
-            title={cfg?.webhookConfigured ? 'Send a test message now' : 'Configure a URL first'}
+            title={(cfg?.webhookConfigured || cfg?.emailConfigured) ? 'Send a test to every configured channel' : 'Configure a webhook URL or SMTP first'}
           >
             {testing ? 'Sending...' : 'Send test'}
           </button>
         </div>
 
         {testResult && (
-          <div className={`mt-3 rounded-lg px-3 py-2 text-sm ring-1 ${testResult.ok ? 'bg-emerald-50 text-emerald-700 ring-emerald-200' : 'bg-rose-50 text-rose-700 ring-rose-200'}`}>
-            {testResult.ok
-              ? `Test delivered${testResult.statusCode ? ` (HTTP ${testResult.statusCode})` : ''} to ${testResult.target || 'the webhook'}.`
-              : `Test failed: ${testResult.error || 'unknown error'}`}
+          <div className="mt-3 space-y-2">
+            {testResult.ok === false && testResult.error && (
+              <div className="rounded-lg px-3 py-2 text-sm ring-1 bg-rose-50 text-rose-700 ring-rose-200">{testResult.error}</div>
+            )}
+            {testResult.webhook && (
+              <div className={`rounded-lg px-3 py-2 text-sm ring-1 ${testResult.webhook.ok ? 'bg-emerald-50 text-emerald-700 ring-emerald-200' : 'bg-rose-50 text-rose-700 ring-rose-200'}`}>
+                Webhook: {testResult.webhook.ok
+                  ? `delivered${testResult.webhook.statusCode ? ` (HTTP ${testResult.webhook.statusCode})` : ''} to ${testResult.webhook.target || 'the webhook'}`
+                  : `failed - ${testResult.webhook.error || 'unknown error'}`}
+              </div>
+            )}
+            {testResult.email && (
+              <div className={`rounded-lg px-3 py-2 text-sm ring-1 ${testResult.email.ok ? 'bg-emerald-50 text-emerald-700 ring-emerald-200' : 'bg-rose-50 text-rose-700 ring-rose-200'}`}>
+                Email: {testResult.email.ok
+                  ? `sent to ${testResult.email.target || 'the recipients'}`
+                  : `failed - ${testResult.email.error || 'unknown error'}`}
+              </div>
+            )}
           </div>
         )}
         {err && cfg && <p className="mt-3 text-xs text-rose-600">{err}</p>}
@@ -187,6 +227,84 @@ const AlertingSettings: React.FC = () => {
           Up to {cfg?.maxPerSweep ?? 20} alerts are delivered per minute. Enabling this starts from the
           next alert onward - it does not replay history.
         </p>
+      </div>
+
+      {/* Email (SMTP) */}
+      <div className={card}>
+        <div className="mb-4 flex items-center justify-between">
+          <div>
+            <h3 className="text-base font-semibold text-slate-900">Email (SMTP)</h3>
+            <p className="text-xs text-slate-500 mt-0.5">
+              Send the same alerts to a mailbox. Credentials are stored server-side; the password is never shown again.
+            </p>
+          </div>
+          <button
+            type="button"
+            onClick={() => patch({ emailEnabled: !cfg?.emailEnabled })}
+            className={`relative inline-flex h-6 w-11 items-center rounded-full transition ${cfg?.emailEnabled ? 'bg-emerald-500' : 'bg-slate-300'}`}
+            aria-pressed={!!cfg?.emailEnabled}
+            title={cfg?.emailConfigured ? 'Enable email delivery' : 'Configure SMTP host + recipient first'}
+          >
+            <span className={`inline-block h-4 w-4 transform rounded-full bg-white transition ${cfg?.emailEnabled ? 'translate-x-6' : 'translate-x-1'}`} />
+          </button>
+        </div>
+
+        <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
+          <div className="sm:col-span-2">
+            <label className="text-sm font-medium text-slate-800">SMTP host</label>
+            <input type="text" value={emailForm.host} onChange={(e) => setEmailForm({ ...emailForm, host: e.target.value })}
+              placeholder="smtp.example.com"
+              className="mt-1.5 w-full rounded-lg border border-slate-300 px-3 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-indigo-400" />
+          </div>
+          <div>
+            <label className="text-sm font-medium text-slate-800">Port</label>
+            <input type="number" value={emailForm.port} onChange={(e) => setEmailForm({ ...emailForm, port: e.target.value })}
+              placeholder="587"
+              className="mt-1.5 w-full rounded-lg border border-slate-300 px-3 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-indigo-400" />
+          </div>
+          <div>
+            <label className="text-sm font-medium text-slate-800">Username</label>
+            <input type="text" value={emailForm.username} onChange={(e) => setEmailForm({ ...emailForm, username: e.target.value })}
+              autoComplete="off"
+              className="mt-1.5 w-full rounded-lg border border-slate-300 px-3 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-indigo-400" />
+          </div>
+          <div>
+            <label className="text-sm font-medium text-slate-800">Password</label>
+            <input type="password" value={emailPassword} onChange={(e) => setEmailPassword(e.target.value)}
+              autoComplete="new-password"
+              placeholder={cfg?.emailPasswordSet ? 'stored - leave blank to keep' : 'SMTP password'}
+              className="mt-1.5 w-full rounded-lg border border-slate-300 px-3 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-indigo-400" />
+          </div>
+          <div className="flex items-end">
+            <label className="flex items-center gap-2 text-sm text-slate-700 pb-2">
+              <input type="checkbox" checked={emailForm.startTls} onChange={(e) => setEmailForm({ ...emailForm, startTls: e.target.checked })} />
+              STARTTLS
+            </label>
+          </div>
+          <div>
+            <label className="text-sm font-medium text-slate-800">From</label>
+            <input type="email" value={emailForm.from} onChange={(e) => setEmailForm({ ...emailForm, from: e.target.value })}
+              placeholder="alerts@example.com"
+              className="mt-1.5 w-full rounded-lg border border-slate-300 px-3 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-indigo-400" />
+          </div>
+          <div className="sm:col-span-2">
+            <label className="text-sm font-medium text-slate-800">Recipients</label>
+            <input type="text" value={emailForm.to} onChange={(e) => setEmailForm({ ...emailForm, to: e.target.value })}
+              placeholder="soc@example.com, ciso@example.com"
+              className="mt-1.5 w-full rounded-lg border border-slate-300 px-3 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-indigo-400" />
+          </div>
+        </div>
+
+        <div className="mt-4 flex items-center gap-3">
+          <button type="button" onClick={saveEmail} disabled={savingEmail}
+            className="rounded-lg bg-slate-900 px-4 py-2 text-sm font-semibold text-white disabled:opacity-40">
+            {savingEmail ? 'Saving...' : 'Save SMTP settings'}
+          </button>
+          <span className="text-[11px] text-slate-400">
+            {cfg?.emailConfigured ? 'Configured. Use "Send test" above to verify.' : 'Needs at least a host and one recipient.'}
+            {' '}Port 465 uses implicit SSL; other ports use STARTTLS.
+          </span>
+        </div>
       </div>
 
       {/* Delivery log */}
@@ -206,6 +324,7 @@ const AlertingSettings: React.FC = () => {
               <thead>
                 <tr className="text-left text-[11px] uppercase tracking-wide text-slate-400">
                   <th className="pb-2 pr-3 font-semibold">Status</th>
+                  <th className="pb-2 pr-3 font-semibold">Channel</th>
                   <th className="pb-2 pr-3 font-semibold">Alert</th>
                   <th className="pb-2 pr-3 font-semibold">When</th>
                   <th className="pb-2 font-semibold">Detail</th>
@@ -217,6 +336,7 @@ const AlertingSettings: React.FC = () => {
                     <td className="py-2 pr-3">
                       <span className={`inline-block rounded px-2 py-0.5 text-[11px] font-semibold ring-1 ${sevColor(d.status)}`}>{d.status || '-'}</span>
                     </td>
+                    <td className="py-2 pr-3 text-slate-500 text-[11px] font-medium">{d.channel || '-'}</td>
                     <td className="py-2 pr-3 text-slate-700 max-w-[20rem] truncate" title={d.subject || ''}>{d.subject || '-'}</td>
                     <td className="py-2 pr-3 text-slate-500 whitespace-nowrap">{(d.sentAt || d.createdAt || '').replace('T', ' ').slice(0, 19) || '-'}</td>
                     <td className="py-2 text-slate-500">{d.errorMessage || d.recipient || '-'}</td>

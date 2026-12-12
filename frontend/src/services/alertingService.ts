@@ -9,29 +9,55 @@ export interface AlertingConfig {
   minSeverity: string;          // CRITICAL | HIGH | MEDIUM | LOW | INFO
   availableSeverities: string[];
   maxPerSweep: number;
+  // Email (SMTP) channel
+  emailEnabled: boolean;
+  emailConfigured: boolean;     // host + at least one recipient are set
+  emailHost: string;
+  emailPort: number;
+  emailUsername: string;
+  emailPasswordSet: boolean;    // a password is stored (never returned)
+  emailFrom: string;
+  emailTo: string;              // comma-separated recipients
+  emailStartTls: boolean;
 }
 
 export interface AlertDelivery {
   id: string;
+  channel: string | null;       // WEBHOOK | EMAIL
   status: string | null;        // SENT | FAILED | ...
   subject: string | null;
-  recipient: string | null;     // masked webhook target
+  recipient: string | null;     // masked webhook target / email recipients
   sentAt: string | null;
   createdAt: string | null;
   errorMessage: string | null;
 }
 
-export interface AlertTestResult {
+export interface AlertChannelTestResult {
   ok: boolean;
   statusCode?: number;
   target?: string;
   error?: string;
 }
 
+export interface AlertTestResult {
+  webhook?: AlertChannelTestResult;
+  email?: AlertChannelTestResult;
+  ok?: boolean;                 // only present when NO channel is configured
+  error?: string;
+}
+
 export interface AlertingConfigUpdate {
   webhookEnabled?: boolean;
-  webhookUrl?: string;          // omit/blank keeps the stored URL unchanged
+  webhookUrl?: string;          // secret, write-only: omit/blank keeps the stored URL
   minSeverity?: string;
+  emailEnabled?: boolean;
+  emailHost?: string;
+  emailPort?: number;
+  emailUsername?: string;
+  emailPassword?: string;       // secret, write-only: omit/blank keeps the stored password
+  emailFrom?: string;
+  emailTo?: string;
+  emailStartTls?: boolean;
 }
 
 export const alertingService = {
