@@ -680,11 +680,14 @@ const Alerts: React.FC = () => {
 
       setAlerts(combinedAlerts);
       setError('');
-      // Real totals for the cards/charts (best-effort; page stays usable if it fails).
-      try {
-        const s = await api.get('/api/alerts/statistics');
-        if (s?.data && typeof s.data === 'object') setStats(s.data);
-      } catch { /* keep last-known stats */ }
+      // Real totals for the cards/charts. Fetched WITHOUT await so the table
+      // paints as soon as /api/alerts returns instead of blocking the loading
+      // spinner on a second transatlantic round-trip for the stats (the cards
+      // fill in a moment later; on refresh they keep their last-known values).
+      // Best-effort; page stays usable if it fails.
+      api.get('/api/alerts/statistics')
+        .then(s => { if (s?.data && typeof s.data === 'object') setStats(s.data); })
+        .catch(() => { /* keep last-known stats */ });
     } catch (error) {
       console.error('Error fetching alerts:', error);
       const errorMessage = error instanceof Error ? error.message : 'Unknown error';
