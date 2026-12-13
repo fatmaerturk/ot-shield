@@ -323,7 +323,10 @@ const ExecutiveDashboard: React.FC = () => {
     // zero days -> the chart looked empty. Take the tail that matches the
     // selected range and label each bar from its own date.
     const daily = honeypotStats?.dailySeries ?? [];
-    const n = timeRange === '30d' ? 30 : 7;
+    // Window the daily series to match the selected range exactly: 24h = the
+    // single most recent day, 7d = 7, 30d = 30. (Previously 24h silently showed
+    // the same 7 days as 7d.)
+    const n = timeRange === '30d' ? 30 : timeRange === '24h' ? 1 : 7;
     const dayNames = ['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat'];
     return daily.slice(-n).map((d) => {
       const dt = d.date ? new Date(d.date + 'T00:00:00') : null;
@@ -806,7 +809,7 @@ const ExecutiveDashboard: React.FC = () => {
           <div className="lg:col-span-2 bg-white rounded-2xl p-6 ring-1 ring-slate-200/70 shadow-sm">
             <div className="flex items-start justify-between mb-5">
               <div>
-                <h3 className="text-base font-semibold text-slate-900">Attack Volume · Last 7 Days</h3>
+                <h3 className="text-base font-semibold text-slate-900">Attack Volume · {rangeLabel}</h3>
                 <p className="text-xs text-slate-500 mt-1">
                   Real daily attack counts on the decoy fabric (honeypot dailySeries).
                 </p>
