@@ -8,6 +8,29 @@ services:
   postgres:
     image: postgres:18
     restart: unless-stopped
+    # Performance tuning. The defaults (shared_buffers=128MB) are far too small
+    # for this box: dpi_events alone is ~1.5GB heap + 340MB of indexes over 2.3M
+    # rows, so every insert's index maintenance and every analytic scan was
+    # reading pages from disk (pg_stat_activity showed inserts stuck on
+    # IO:DataFileRead), which made a PCAP parse's DB writes take seconds. With
+    # ~15GB RAM on the VM we give Postgres enough cache to hold the hot table and
+    # its indexes in memory. random_page_cost=1.1 reflects SSD-backed storage.
+    command:
+      - postgres
+      - -c
+      - shared_buffers=2GB
+      - -c
+      - effective_cache_size=8GB
+      - -c
+      - work_mem=48MB
+      - -c
+      - maintenance_work_mem=512MB
+      - -c
+      - random_page_cost=1.1
+    # Postgres puts parallel-query scratch in /dev/shm; Docker's 64MB default is
+    # too small once scans go parallel, so raise it to avoid "could not resize
+    # shared memory segment" errors.
+    shm_size: 1gb
     environment:
       POSTGRES_DB: ${DB_NAME}
       POSTGRES_USER: ${DB_USERNAME}
