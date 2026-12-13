@@ -15,12 +15,10 @@ import {
   BarElement,
   Filler,
 } from 'chart.js';
-import honeypotService, { HoneypotStats, TtpAnalysis, HoneypotLog } from '../services/honeypotService';
-import { alertService } from '../services/alertService';
+import { HoneypotStats, TtpAnalysis, HoneypotLog } from '../services/honeypotService';
 import { AlertStatistics, Alert as BackendAlert } from '../types/alert';
-import assetService, { AssetDTO, AssetOverview } from '../services/assetService';
+import { AssetDTO, AssetOverview } from '../services/assetService';
 import api from '../services/api';
-import { iec62443Service } from '../services/iec62443Service';
 
 ChartJS.register(
   ArcElement,
@@ -185,42 +183,32 @@ const ExecutiveDashboard: React.FC = () => {
   const refresh = useCallback(async () => {
     const rangeDays = timeRange === '24h' ? 1 : timeRange === '7d' ? 7 : 30;
 
-    // Compliance posture (NIS2 + IEC62443) feeds two independent gauge widgets.
-    // Start it CONCURRENTLY with the primary batch - it used to be a second
-    // sequential `await` wave that only began after the primary batch finished,
-    // so the loading spinner waited on BOTH waves (double the time-to-data).
-    // Kept as its own promise purely so its response types don't widen the tuple.
-    const complianceP = Promise.allSettled([
-      api.get('/api/compliance/nis2/posture'),
-      iec62443Service.getPosture(),
-    ]);
-
-    const tasks = await Promise.allSettled([
-      honeypotService.getStatsSummary(rangeDays),
-      alertService.getAlertStatistics(),
-      alertService.getRecentAlerts(),
-      assetService.overview(),
-      assetService.highRisk(),
-      honeypotService.getTtpMitre(),
-      honeypotService.getRecentLogs(20),
-    ]);
-    const [hpRes, asRes, raRes, overviewRes, hraRes, ttpRes, logsRes] = tasks;
-    if (hpRes.status === 'fulfilled') setHoneypotStats(hpRes.value);
-    if (asRes.status === 'fulfilled') setAlertStats(asRes.value);
-    if (raRes.status === 'fulfilled') setRecentAlerts(Array.isArray(raRes.value) ? raRes.value : []);
-    if (overviewRes.status === 'fulfilled') setOverview(overviewRes.value);
-    if (hraRes.status === 'fulfilled') setHighRiskAssets(hraRes.value);
-    if (ttpRes.status === 'fulfilled') setTtp(ttpRes.value);
-    if (logsRes.status === 'fulfilled') setRecentLogs(logsRes.value);
-
-    // Primary data is in - reveal the dashboard NOW. The compliance gauges fill
-    // in a moment later when their (already in-flight) promise resolves.
-    setLastUpdated(new Date());
-    setLoading(false);
-
-    const [nis2Res, iecRes] = await complianceP;
-    if (nis2Res.status === 'fulfilled') setNis2Score(nis2Res.value?.data?.postureScore?.score ?? null);
-    if (iecRes.status === 'fulfilled') setIecScore(iecRes.value?.overall?.coveragePct ?? null);
+    // One aggregate feed instead of nine parallel XHRs. The backend bundles the
+    // same nine payloads under named keys (/api/executive/summary); every piece
+    // is defended server-side, so a failed source arrives as a null key rather
+    // than blanking the dashboard - the resilience the old Promise.allSettled
+    // fan-out gave us. HTTP/2 already multiplexed the nine onto one connection,
+    // so this is about one request + one server-side dispatch, not raw latency.
+    try {
+      const { data } = await api.get<Record<string, any>>('/api/executive/summary', {
+        params: { days: rangeDays },
+      });
+      const d = data || {};
+      if (d.honeypotStats) setHoneypotStats(d.honeypotStats);
+      if (d.alertStats) setAlertStats(d.alertStats);
+      setRecentAlerts(Array.isArray(d.recentAlerts) ? d.recentAlerts : []);
+      if (d.assetOverview) setOverview(d.assetOverview);
+      if (Array.isArray(d.highRiskAssets)) setHighRiskAssets(d.highRiskAssets);
+      if (d.ttpMitre) setTtp(d.ttpMitre);
+      if (Array.isArray(d.recentLogs)) setRecentLogs(d.recentLogs);
+      setNis2Score(d.nis2Posture?.postureScore?.score ?? null);
+      setIecScore(d.iec62443Posture?.overall?.coveragePct ?? null);
+    } catch {
+      // Network / auth failure: keep the last good snapshot on screen.
+    } finally {
+      setLastUpdated(new Date());
+      setLoading(false);
+    }
   }, [timeRange]);
 
   useEffect(() => {

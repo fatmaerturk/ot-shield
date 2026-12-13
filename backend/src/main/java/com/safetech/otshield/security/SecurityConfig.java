@@ -89,6 +89,9 @@ public class SecurityConfig {
             .requestMatchers("/api/anomalies/**").hasRole("VIEWER")
             .requestMatchers("/api/assets/**").hasRole("VIEWER")
             .requestMatchers("/api/alerts/**").hasRole("VIEWER")
+            // Executive Overview aggregate bundles asset + alert data, so gate it
+            // at the same VIEWER level as its underlying sources.
+            .requestMatchers("/api/executive/**").hasRole("VIEWER")
             // A user may always read (and manage) their own profile, even without
             // the ADMIN role that the rest of /api/users/** requires. This matcher
             // MUST come before the admin-only rule below.
