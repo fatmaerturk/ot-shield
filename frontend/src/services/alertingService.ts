@@ -25,6 +25,7 @@ export interface AlertingConfig {
   digestHour: number;           // 0-23, server-local
   digestLastSent: string;       // ISO date of the last successful send, or ''
   digestSmtpReady: boolean;     // SMTP host + recipient are set
+  digestAttachPdf: boolean;     // attach the NIS2 compliance PDF to each digest
 }
 
 export interface AlertDelivery {
@@ -67,6 +68,7 @@ export interface AlertingConfigUpdate {
   digestEnabled?: boolean;
   digestCadence?: string;       // DAILY | WEEKLY
   digestHour?: number;          // 0-23
+  digestAttachPdf?: boolean;    // attach the NIS2 compliance PDF to each digest
 }
 
 export interface DigestTestResult {

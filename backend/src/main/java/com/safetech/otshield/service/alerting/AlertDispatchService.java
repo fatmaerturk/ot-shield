@@ -9,10 +9,13 @@ import com.safetech.otshield.model.AppSetting;
 import com.safetech.otshield.repository.AlertNotificationRepository;
 import com.safetech.otshield.repository.AlertRepository;
 import com.safetech.otshield.repository.AppSettingRepository;
+import jakarta.mail.internet.MimeMessage;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
+import org.springframework.core.io.ByteArrayResource;
 import org.springframework.mail.SimpleMailMessage;
 import org.springframework.mail.javamail.JavaMailSenderImpl;
+import org.springframework.mail.javamail.MimeMessageHelper;
 import org.springframework.scheduling.annotation.Scheduled;
 import org.springframework.stereotype.Service;
 
@@ -340,6 +343,19 @@ public class AlertDispatchService {
         return r.ok() ? null : (r.error() == null ? "send failed" : r.error());
     }
 
+    /** Like {@link #sendStandaloneEmail(String, String)} but with an optional
+     *  binary attachment (e.g. the NIS2 PDF on a scheduled digest). When
+     *  {@code attachment} is null/empty this is exactly the plain-text path, so
+     *  callers never have to special-case "no attachment". Returns null on success
+     *  or a real error - never a fabricated success. */
+    public String sendStandaloneEmail(String subject, String body,
+                                      String attachmentName, byte[] attachment) {
+        DeliveryResult r = (attachment == null || attachment.length == 0)
+                ? deliverEmail(subject, body)
+                : deliverEmailWithAttachment(subject, body, attachmentName, attachment);
+        return r.ok() ? null : (r.error() == null ? "send failed" : r.error());
+    }
+
     private DeliveryResult deliverEmail(Alert a) {
         return deliverEmail("[OTShield] " + severityTag(a) + shortTitle(a), buildMessage(a));
     }
@@ -351,33 +367,10 @@ public class AlertDispatchService {
             return new DeliveryResult(false, 0, "SMTP host or recipient not configured");
         }
         try {
-            JavaMailSenderImpl sender = new JavaMailSenderImpl();
-            sender.setHost(host.trim());
-            int port = emailPort();
-            sender.setPort(port);
-            String user = getSetting(K_EMAIL_USERNAME);
-            String pass = getSetting(K_EMAIL_PASSWORD);
-            if (hasText(user)) sender.setUsername(user.trim());
-            if (hasText(pass)) sender.setPassword(pass);
-
-            Properties props = sender.getJavaMailProperties();
-            props.put("mail.smtp.auth", String.valueOf(hasText(user)));
-            if (port == 465) {
-                props.put("mail.smtp.ssl.enable", "true");
-            } else {
-                props.put("mail.smtp.starttls.enable", String.valueOf(emailStartTls()));
-            }
-            props.put("mail.smtp.connectiontimeout", "8000");
-            props.put("mail.smtp.timeout", "10000");
-            props.put("mail.smtp.writetimeout", "10000");
-
-            String from = hasText(getSetting(K_EMAIL_FROM)) ? getSetting(K_EMAIL_FROM).trim()
-                    : (hasText(user) ? user.trim() : "otshield@localhost");
-
+            JavaMailSenderImpl sender = buildSender(host);
             SimpleMailMessage msg = new SimpleMailMessage();
-            msg.setFrom(from);
-            msg.setTo(Arrays.stream(to.split(","))
-                    .map(String::trim).filter(s -> !s.isEmpty()).toArray(String[]::new));
+            msg.setFrom(resolveFrom());
+            msg.setTo(resolveRecipients(to));
             msg.setSubject(subject);
             msg.setText(text);
             sender.send(msg);
@@ -386,6 +379,69 @@ public class AlertDispatchService {
             return new DeliveryResult(false, 0, e.getClass().getSimpleName()
                     + (e.getMessage() == null ? "" : ": " + truncate(e.getMessage(), 200)));
         }
+    }
+
+    private DeliveryResult deliverEmailWithAttachment(String subject, String text,
+                                                      String attachmentName, byte[] attachment) {
+        String host = getSetting(K_EMAIL_HOST);
+        String to = getSetting(K_EMAIL_TO);
+        if (!hasText(host) || !hasText(to)) {
+            return new DeliveryResult(false, 0, "SMTP host or recipient not configured");
+        }
+        try {
+            JavaMailSenderImpl sender = buildSender(host);
+            MimeMessage mime = sender.createMimeMessage();
+            // multipart=true so a body AND an attachment can coexist.
+            MimeMessageHelper helper = new MimeMessageHelper(mime, true, "UTF-8");
+            helper.setFrom(resolveFrom());
+            helper.setTo(resolveRecipients(to));
+            helper.setSubject(subject);
+            helper.setText(text);
+            String name = hasText(attachmentName) ? attachmentName.trim() : "report.pdf";
+            helper.addAttachment(name, new ByteArrayResource(attachment), "application/pdf");
+            sender.send(mime);
+            return new DeliveryResult(true, 0, null);
+        } catch (Exception e) {
+            return new DeliveryResult(false, 0, e.getClass().getSimpleName()
+                    + (e.getMessage() == null ? "" : ": " + truncate(e.getMessage(), 200)));
+        }
+    }
+
+    /** Build a JavaMailSender from the stored SMTP settings. Host is validated by
+     *  the caller; everything else (port/auth/TLS/timeouts) is applied here so the
+     *  plain and attachment send paths stay identical. */
+    private JavaMailSenderImpl buildSender(String host) {
+        JavaMailSenderImpl sender = new JavaMailSenderImpl();
+        sender.setHost(host.trim());
+        int port = emailPort();
+        sender.setPort(port);
+        String user = getSetting(K_EMAIL_USERNAME);
+        String pass = getSetting(K_EMAIL_PASSWORD);
+        if (hasText(user)) sender.setUsername(user.trim());
+        if (hasText(pass)) sender.setPassword(pass);
+
+        Properties props = sender.getJavaMailProperties();
+        props.put("mail.smtp.auth", String.valueOf(hasText(user)));
+        if (port == 465) {
+            props.put("mail.smtp.ssl.enable", "true");
+        } else {
+            props.put("mail.smtp.starttls.enable", String.valueOf(emailStartTls()));
+        }
+        props.put("mail.smtp.connectiontimeout", "8000");
+        props.put("mail.smtp.timeout", "10000");
+        props.put("mail.smtp.writetimeout", "10000");
+        return sender;
+    }
+
+    private String resolveFrom() {
+        String user = getSetting(K_EMAIL_USERNAME);
+        return hasText(getSetting(K_EMAIL_FROM)) ? getSetting(K_EMAIL_FROM).trim()
+                : (hasText(user) ? user.trim() : "otshield@localhost");
+    }
+
+    private String[] resolveRecipients(String to) {
+        return Arrays.stream(to.split(","))
+                .map(String::trim).filter(s -> !s.isEmpty()).toArray(String[]::new);
     }
 
     private String severityTag(Alert a) {

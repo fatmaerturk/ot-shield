@@ -375,6 +375,21 @@ const AlertingSettings: React.FC = () => {
           </div>
         </div>
 
+        <div className="mt-4 flex items-center justify-between rounded-lg bg-slate-50 px-3 py-2.5">
+          <div>
+            <span className="text-sm font-medium text-slate-800">Attach NIS2 PDF report</span>
+            <p className="text-[11px] text-slate-400">The same live compliance posture PDF as the download, attached to each digest.</p>
+          </div>
+          <button
+            type="button"
+            onClick={() => patch({ digestAttachPdf: !cfg?.digestAttachPdf })}
+            className={`relative inline-flex h-6 w-11 shrink-0 items-center rounded-full transition ${cfg?.digestAttachPdf ? 'bg-emerald-500' : 'bg-slate-300'}`}
+            aria-pressed={!!cfg?.digestAttachPdf}
+          >
+            <span className={`inline-block h-4 w-4 transform rounded-full bg-white transition ${cfg?.digestAttachPdf ? 'translate-x-6' : 'translate-x-1'}`} />
+          </button>
+        </div>
+
         <div className="mt-4 flex items-center gap-3">
           <button
             type="button"

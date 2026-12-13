@@ -4,6 +4,7 @@ import com.safetech.otshield.model.AppSetting;
 import com.safetech.otshield.repository.AppSettingRepository;
 import com.safetech.otshield.service.HoneypotLogService;
 import com.safetech.otshield.service.NIS2ComplianceService;
+import com.safetech.otshield.service.compliance.Nis2PdfReportService;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.scheduling.annotation.Scheduled;
@@ -46,6 +47,7 @@ public class DigestReportService {
     private static final String K_CADENCE = "digest.cadence";   // DAILY | WEEKLY
     private static final String K_HOUR = "digest.hour";         // 0-23 server-local
     private static final String K_LAST_SENT = "digest.last.sent"; // ISO LocalDate, internal
+    private static final String K_ATTACH_PDF = "digest.attach.nis2pdf"; // attach NIS2 PDF (default on)
 
     private static final int DEFAULT_HOUR = 8;
 
@@ -53,15 +55,18 @@ public class DigestReportService {
     private final AlertDispatchService dispatch;
     private final HoneypotLogService honeypotLogService;
     private final NIS2ComplianceService nis2;
+    private final Nis2PdfReportService pdfReport;
 
     public DigestReportService(AppSettingRepository settingsRepo,
                                AlertDispatchService dispatch,
                                HoneypotLogService honeypotLogService,
-                               NIS2ComplianceService nis2) {
+                               NIS2ComplianceService nis2,
+                               Nis2PdfReportService pdfReport) {
         this.settingsRepo = settingsRepo;
         this.dispatch = dispatch;
         this.honeypotLogService = honeypotLogService;
         this.nis2 = nis2;
+        this.pdfReport = pdfReport;
     }
 
     // ----------------------------------------------------------------- schedule
@@ -110,7 +115,23 @@ public class DigestReportService {
         String subject = "[OTShield] " + ("WEEKLY".equals(cadence) ? "Weekly" : "Daily")
                 + " security digest - " + LocalDate.now();
         String body = compose(cadence, days);
-        return dispatch.sendStandaloneEmail(subject, body);
+
+        // Optionally attach the live NIS2 compliance PDF (same artifact as /report.pdf).
+        byte[] pdf = null;
+        String pdfName = null;
+        if (attachPdf()) {
+            try {
+                pdf = pdfReport.generate();
+                pdfName = "nis2-posture-" + LocalDate.now() + ".pdf";
+            } catch (Exception e) {
+                // Honest fallback: the text digest still goes out; we just note the
+                // PDF could not be produced rather than failing the whole send.
+                log.warn("Digest NIS2 PDF generation failed, sending digest without attachment: {}",
+                        e.getMessage());
+                body = body + "\n(NOTE: the NIS2 PDF attachment could not be generated for this digest.)\n";
+            }
+        }
+        return dispatch.sendStandaloneEmail(subject, body, pdfName, pdf);
     }
 
     // ------------------------------------------------------------------ compose
@@ -171,6 +192,7 @@ public class DigestReportService {
         String last = getSetting(K_LAST_SENT);
         m.put("digestLastSent", last == null ? "" : last);
         m.put("digestSmtpReady", dispatch.isSmtpConfigured());
+        m.put("digestAttachPdf", attachPdf());
         return m;
     }
 
@@ -195,12 +217,23 @@ public class DigestReportService {
                 // leave current value
             }
         }
+
+        Object att = body.get("digestAttachPdf");
+        if (att instanceof Boolean b) putSetting(K_ATTACH_PDF, b.toString());
+        else if (att instanceof String s && (s.equalsIgnoreCase("true") || s.equalsIgnoreCase("false")))
+            putSetting(K_ATTACH_PDF, s.toLowerCase());
     }
 
     // -------------------------------------------------------------------- getters
 
     private boolean isEnabled() {
         return "true".equalsIgnoreCase(getSetting(K_ENABLED));
+    }
+
+    /** Whether to attach the NIS2 PDF to the digest. Defaults to ON when unset. */
+    private boolean attachPdf() {
+        String v = getSetting(K_ATTACH_PDF);
+        return v == null || v.isBlank() || "true".equalsIgnoreCase(v);
     }
 
     private String cadence() {
