@@ -566,7 +566,13 @@ public class AlertsController {
         Map<String, Long> m = new java.util.LinkedHashMap<>();
         for (Object[] r : rows) {
             if (r == null || r[0] == null) continue;
-            m.put(r[0].toString(), ((Number) r[1]).longValue());
+            // Key by the enum NAME ("CRITICAL"), never toString(): AlertSeverity
+            // (and other enums) override toString() to a display label ("Critical"),
+            // which does not match the uppercase keys both the flat stat lookups
+            // and the frontend charts use - so every severity/status count came
+            // back 0 despite rows existing in the DB.
+            String key = (r[0] instanceof Enum<?> e) ? e.name() : r[0].toString();
+            m.put(key, ((Number) r[1]).longValue());
         }
         return m;
     }
