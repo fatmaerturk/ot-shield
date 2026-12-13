@@ -2262,9 +2262,16 @@ const Dashboard: React.FC = () => {
           subtitle="Drop a capture here to analyze protocols, IOAs, Purdue flows & MITRE coverage."
           icon={<Icon.Layers className="w-5 h-5" />}
         >
+          {/* Use violet-alpha tints (not light bg-* utilities) so the hover /
+              drag states read as a soft violet glow on the dark surface instead
+              of the muddy grey the light-theme override produced. */}
           <div
             {...getRootProps()}
-            className="border-2 border-dashed border-violet-200 rounded-xl p-6 text-center hover:border-violet-400 hover:bg-violet-50/40 cursor-pointer transition-colors"
+            className={`border-2 border-dashed rounded-xl p-6 text-center cursor-pointer transition-colors ${
+              isDragActive
+                ? 'border-violet-400 bg-violet-500/15'
+                : 'border-violet-400/40 hover:border-violet-400 hover:bg-violet-500/10'
+            }`}
           >
             <input {...getInputProps()} />
             <div className="flex flex-col items-center gap-2">
