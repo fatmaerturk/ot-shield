@@ -116,6 +116,12 @@ public interface AssetRepository extends JpaRepository<Asset, String> {
      * risk score is high. The subquery over {@code Anomaly.destinationIp} is the
      * observed attacker interest; matching it to the inventory by IP gives the
      * honest count (which may legitimately be small or zero).
+     *
+     * The window is on {@code createdAt} (ingest time), not {@code detectedAt}:
+     * detectedAt carries the packet-capture timestamp, which for uploaded pcaps
+     * is historical, so a detectedAt window would miss anomalies we only just
+     * ingested. createdAt = when OTShield actually recorded the anomaly, which is
+     * the honest "seen in the last N days" signal.
      */
     @Query("""
             SELECT COUNT(DISTINCT a.id) FROM Asset a
@@ -123,7 +129,7 @@ public interface AssetRepository extends JpaRepository<Asset, String> {
               AND a.ipAddress IS NOT NULL
               AND a.ipAddress IN (
                 SELECT an.destinationIp FROM Anomaly an
-                WHERE an.destinationIp IS NOT NULL AND an.detectedAt >= :since
+                WHERE an.destinationIp IS NOT NULL AND an.createdAt >= :since
               )
             """)
     long countCrownJewelsUnderProbing(@Param("levels") Collection<Asset.CriticalityLevel> levels,
