@@ -289,7 +289,20 @@ const Dashboard: React.FC = () => {
   // capture is always parsed and persisted (DPI events + asset discovery); this
   // only bounds the raw-packet preview so a huge capture stays responsive.
   const MAX_TABLE_PACKETS = 50000;
-  const [ioas, setIOAs] = useState<IOA[]>([]);
+  // Restore the last upload's indicators on mount, mirroring packetInfos above,
+  // so navigating away and back to the dashboard keeps the analyzed capture's
+  // IOAs in sync with its still-restored packet cards. (The old [packetInfos]
+  // effect used to recompute them on restore; that effect is gone, so we rehydrate
+  // the exact persisted list - engine anomalies + heuristics - instead.)
+  const [ioas, setIOAs] = useState<IOA[]>(() => {
+    try {
+      const saved = localStorage.getItem('ioas');
+      const parsed = saved ? JSON.parse(saved) : [];
+      return Array.isArray(parsed) ? parsed : [];
+    } catch {
+      return [];
+    }
+  });
 
   // Function to convert IOAs to Alerts and persist them in ONE request.
   const sendIOAsToBackend = useCallback(async (ioas: IOA[]) => {
