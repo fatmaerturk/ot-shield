@@ -1737,6 +1737,12 @@ const Dashboard: React.FC = () => {
     const timeWindow = 1000; // 1 second window
     const highRateThreshold = 100;
     const protocolThreshold = 50;
+    // Port scanning is ONE source sweeping MANY distinct destination ports, not
+    // a single connection. A normal OT session (e.g. one TCP SYN to Modbus 502)
+    // must never count as a scan, so distinct dest ports are accumulated per
+    // source during the loop and a scan is flagged only above this threshold.
+    const portScanMinDistinctPorts = 20;
+    const portScanSample = new Map<string, PacketInfo>(); // representative pkt per src
     const sourceIPCounts = new Map<string, number>();
     const destinationIPCounts = new Map<string, number>();
     let hasActualAttacks = false;
@@ -1820,22 +1826,15 @@ const Dashboard: React.FC = () => {
         });
       }
 
-      // Port Scanning Detection
-      if (packet.destinationPort >= 0 && packet.destinationPort <= 1024 && 
-          packet.protocol === 'TCP' && packet.flags.includes('S')) {
-        detectedIOAs.push({
-          id: `${packet.timestamp}-${packet.sourceIp}-scan`,
-          timestamp: packet.timestamp,
-          sourceIp: packet.sourceIp,
-          destinationIp: packet.destinationIp,
-          type: 'Port Scanning',
-          severity: 'medium',
-          description: 'Potential port scanning activity detected',
-          evidence: `TCP SYN packet to well-known port ${packet.destinationPort}`,
-          mitreTactic: 'Discovery',
-          mitreTechnique: 'Network Service Scanning',
-          mitreId: 'T1046'
-        });
+      // Port Scanning Detection - accumulate distinct destination ports per
+      // source (a TCP SYN is a probe). The scan indicator is emitted AFTER the
+      // loop, only for a source that swept many distinct ports; a single OT /
+      // service connection (one SYN to e.g. Modbus 502) is not a scan.
+      if (packet.protocol === 'TCP' && packet.flags.includes('S')) {
+        let ports = portScanAttempts.get(packet.sourceIp);
+        if (!ports) { ports = new Set<number>(); portScanAttempts.set(packet.sourceIp, ports); }
+        ports.add(packet.destinationPort);
+        portScanSample.set(packet.sourceIp, packet);
       }
 
       // Data Exfiltration Detection
@@ -1988,6 +1987,29 @@ const Dashboard: React.FC = () => {
           mitreId: 'T1210'
         });
       }
+    });
+
+    // Emit ONE port-scan indicator per source that probed many distinct ports.
+    // This replaces the old per-SYN rule that flagged every normal connection
+    // to a well-known port (e.g. the Modbus 502 handshake) as a scan - a false
+    // positive on ordinary OT traffic.
+    portScanAttempts.forEach((ports, src) => {
+      if (ports.size < portScanMinDistinctPorts) return;
+      const p = portScanSample.get(src);
+      if (!p) return;
+      detectedIOAs.push({
+        id: `${src}-portscan`,
+        timestamp: p.timestamp,
+        sourceIp: src,
+        destinationIp: p.destinationIp,
+        type: 'Port Scanning',
+        severity: 'medium',
+        description: 'Host probed many distinct ports (scan pattern)',
+        evidence: `${ports.size} distinct destination ports probed from ${src}`,
+        mitreTactic: 'Discovery',
+        mitreTechnique: 'Network Service Scanning',
+        mitreId: 'T1046'
+      });
     });
 
     // Pure: return this capture's indicators. The caller owns `ioas` and resets
