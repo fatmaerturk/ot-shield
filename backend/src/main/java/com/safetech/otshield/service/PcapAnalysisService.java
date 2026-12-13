@@ -332,17 +332,29 @@ public class PcapAnalysisService {
                 }
             };
 
+            // Cross-packet asset dedup is per UPLOAD, not per window - reset once here.
+            clearDetectedAssetsTracking();
+            // Phase timers so the logs show where a slow parse actually spends its
+            // time (decode is CPU-bound pcap4j dissection; persist is the batched
+            // DB writes; assets is discovery + its DB checks). Nanos, logged once.
+            long decodeNanos = 0, persistNanos = 0, assetNanos = 0;
             try {
                 while (true) {
                     readInWindow[0] = 0;
                     window.clear();
+                    long d0 = System.nanoTime();
                     handle.loop(WINDOW, listener);   // up to WINDOW packets, or until EOF
+                    decodeNanos += System.nanoTime() - d0;
                     if (!window.isEmpty()) {
                         total[0] += window.size();
                         // Persist this window's DPI events, then detect its assets.
+                        long p0 = System.nanoTime();
                         persistDpiEvents(window, pcapSessionId);
+                        persistNanos += System.nanoTime() - p0;
                         try {
+                            long a0 = System.nanoTime();
                             detectAndSaveAssets(window);
+                            assetNanos += System.nanoTime() - a0;
                         } catch (Exception e) {
                             logger.warn("Asset detection failed for a window of {}: {}", filePath, e.getMessage());
                         }
@@ -352,6 +364,9 @@ public class PcapAnalysisService {
                     }
                     if (readInWindow[0] < WINDOW) break;   // short read => end of file
                 }
+                logger.info("PCAP parse breakdown for {}: decode={}ms persist={}ms assets={}ms over {} packets",
+                        filePath, decodeNanos / 1_000_000, persistNanos / 1_000_000,
+                        assetNanos / 1_000_000, total[0]);
             } catch (PcapNativeException | NotOpenException e) {
                 logger.error("Error during PCAP parsing: {}", e.getMessage(), e);
             } catch (InterruptedException e) {
@@ -373,7 +388,10 @@ public class PcapAnalysisService {
 
         // All windows are persisted - now evaluate anomaly rules once over the
         // whole session (instead of per window, which starved the DB pool).
+        long ruleStart = System.nanoTime();
         runRuleEngineForSession(pcapSessionId);
+        logger.info("PCAP rule engine for session {}: {}ms", pcapSessionId,
+                (System.nanoTime() - ruleStart) / 1_000_000);
 
         // Refresh the connection rollup so this upload's new edges/protocols show
         // up on Topology within seconds, not at the next 60s scheduled tick.
@@ -1477,11 +1495,12 @@ public class PcapAnalysisService {
     public void detectAndSaveAssets(List<PacketInfo> packets) {
         logger.info("Starting asset detection from {} packets", packets.size());
 
-        // Reset the per-run "already seen this IP" tracking. Without this the set
-        // accumulates across uploads in the same JVM, so every capture after the
-        // first would skip all its devices as "already detected". Cross-upload
-        // de-duplication is handled by the DB check (assetExistsByIpAddress).
-        clearDetectedAssetsTracking();
+        // NOTE: the detected-IP/MAC/hostname tracking is cleared ONCE per upload by
+        // the caller (before the window loop), NOT here. Clearing it per window made
+        // every window re-run assetExistsByIpAddress for IPs an earlier window had
+        // already resolved - needless DB round-trips that pile up on multi-window
+        // (large / many-IP) captures. Keeping the sets across an upload's windows
+        // also prevents the same new IP in two windows from creating two assets.
 
         // Pre-pass: work out the ICS protocol each device actually speaks. A
         // device's packets include TCP handshakes, so the first packet seen for
