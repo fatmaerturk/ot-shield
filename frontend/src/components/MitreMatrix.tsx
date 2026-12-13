@@ -10,6 +10,12 @@ interface MitreMatrixProps {
    * pcap). Merged with the techniques the backend reports as observed.
    */
   highlightedTechniqueIds?: string[];
+  /**
+   * When embedded in a host that already provides page chrome (e.g. the
+   * dashboard's MITRE tab wraps this in its own Panel), skip this component's
+   * own PageHero + Panel so the headers don't stack into a double title.
+   */
+  embedded?: boolean;
 }
 
 /**
@@ -19,7 +25,7 @@ interface MitreMatrixProps {
  * fabric highlighted from real observation counts. Nothing here is hard-coded -
  * the taxonomy and the "observed" overlay both come from the backend.
  */
-const MitreMatrix: React.FC<MitreMatrixProps> = ({ highlightedTechniqueIds = [] }) => {
+const MitreMatrix: React.FC<MitreMatrixProps> = ({ highlightedTechniqueIds = [], embedded = false }) => {
   const [matrix, setMatrix] = useState<TtpMatrix | null>(null);
   const [observedIds, setObservedIds] = useState<Set<string>>(new Set());
   const [loading, setLoading] = useState(true);
@@ -81,26 +87,8 @@ const MitreMatrix: React.FC<MitreMatrixProps> = ({ highlightedTechniqueIds = [] 
       ? <span className={`inline-block align-middle rounded bg-white/30 animate-pulse h-[0.9em] ${w}`} aria-hidden="true" />
       : <>{node}</>;
 
-  return (
-    <motion.div variants={pageContainer} initial="hidden" animate="visible" className="space-y-6">
-      <PageHero
-        eyebrow="THREAT FRAMEWORK"
-        icon={<Icon.Target className="w-4 h-4" />}
-        title="MITRE ATT&CK for ICS"
-        subtitle="The tactics and techniques the platform tracks, with the ones actually observed on your deception fabric highlighted from real telemetry."
-        stats={[
-          { label: 'Tactics', value: lv(totalTactics) },
-          { label: 'Techniques', value: lv(totalTechniques) },
-          { label: 'Observed', value: lv(observedCount) },
-        ]}
-      />
-
-      <motion.div variants={pageItem}>
-        <Panel
-          title="ICS Kill Chain Matrix"
-          subtitle="Highlighted cells were observed in your environment (real attacker telemetry). The number is the observation count."
-          icon={<Icon.Layers className="w-5 h-5" />}
-        >
+  const matrixBody = (
+    <>
           {loading ? (
             <div className="overflow-hidden rounded-xl ring-1 ring-slate-200/70">
               <div className="grid grid-cols-3 sm:grid-cols-4 lg:grid-cols-6">
@@ -182,6 +170,36 @@ const MitreMatrix: React.FC<MitreMatrixProps> = ({ highlightedTechniqueIds = [] 
               <span>Not currently observed</span>
             </div>
           </div>
+    </>
+  );
+
+  // Embedded (e.g. dashboard MITRE tab): the host supplies the Panel + title,
+  // so render only the grid - no second PageHero / Panel stacking.
+  if (embedded) {
+    return <div className="space-y-4">{matrixBody}</div>;
+  }
+
+  return (
+    <motion.div variants={pageContainer} initial="hidden" animate="visible" className="space-y-6">
+      <PageHero
+        eyebrow="THREAT FRAMEWORK"
+        icon={<Icon.Target className="w-4 h-4" />}
+        title="MITRE ATT&CK for ICS"
+        subtitle="The tactics and techniques the platform tracks, with the ones actually observed on your deception fabric highlighted from real telemetry."
+        stats={[
+          { label: 'Tactics', value: lv(totalTactics) },
+          { label: 'Techniques', value: lv(totalTechniques) },
+          { label: 'Observed', value: lv(observedCount) },
+        ]}
+      />
+
+      <motion.div variants={pageItem}>
+        <Panel
+          title="ICS Kill Chain Matrix"
+          subtitle="Highlighted cells were observed in your environment (real attacker telemetry). The number is the observation count."
+          icon={<Icon.Layers className="w-5 h-5" />}
+        >
+          {matrixBody}
         </Panel>
       </motion.div>
     </motion.div>

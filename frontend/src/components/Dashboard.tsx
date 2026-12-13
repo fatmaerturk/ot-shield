@@ -3129,7 +3129,7 @@ const Dashboard: React.FC = () => {
             className="h-[calc(100vh-15rem)] overflow-y-auto"
           >
             <Suspense fallback={<div className="p-6 text-center text-sm text-slate-500">Loading matrix…</div>}>
-              <MitreMatrix highlightedTechniqueIds={detectedMitreIds} />
+              <MitreMatrix highlightedTechniqueIds={detectedMitreIds} embedded />
             </Suspense>
           </Panel>
         )}
