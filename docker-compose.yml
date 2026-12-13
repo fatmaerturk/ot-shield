@@ -27,6 +27,13 @@ services:
       - maintenance_work_mem=512MB
       - -c
       - random_page_cost=1.1
+      # autoprewarm (from the pg_prewarm contrib module) dumps the set of cached
+      # blocks periodically and reloads them on startup, so the dpi_events heap +
+      # indexes come back hot after a restart instead of cold. Without this, the
+      # first PCAP parse after every restart is disk-bound again (index pages read
+      # from the slow GCP disk) - exactly the ~8s-per-400-row insert stall we hit.
+      - -c
+      - shared_preload_libraries=pg_prewarm
     # Postgres puts parallel-query scratch in /dev/shm; Docker's 64MB default is
     # too small once scans go parallel, so raise it to avoid "could not resize
     # shared memory segment" errors.
