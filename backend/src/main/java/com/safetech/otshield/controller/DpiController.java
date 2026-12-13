@@ -49,6 +49,7 @@ public class DpiController {
             @RequestParam(required = false) String ip,
             @RequestParam(required = false) String protocol,
             @RequestParam(required = false) String pduKind,
+            @RequestParam(required = false) String pcapSessionId,
             @RequestParam(required = false) String from,
             @RequestParam(required = false) String to,
             @RequestParam(defaultValue = "0") int page,
@@ -57,7 +58,7 @@ public class DpiController {
         LocalDateTime fromLdt = parseTs(from);
         LocalDateTime toLdt = parseTs(to);
         Page<DpiEventDTO> result = dpiService.search(
-                sourceIp, destinationIp, ip, protocol, pduKind, fromLdt, toLdt, page, size);
+                sourceIp, destinationIp, ip, protocol, pduKind, pcapSessionId, fromLdt, toLdt, page, size);
         return ResponseEntity.ok(result);
     }
 
@@ -89,13 +90,14 @@ public class DpiController {
     public ResponseEntity<List<FunctionCodeStatDTO>> functionStats(
             @RequestParam(required = false) String sourceIp,
             @RequestParam(required = false) String destinationIp,
+            @RequestParam(required = false) String pcapSessionId,
             @RequestParam(required = false) String from,
             @RequestParam(required = false) String to
     ) {
         LocalDateTime fromLdt = parseTs(from);
         LocalDateTime toLdt = parseTs(to);
         return ResponseEntity.ok(
-                dpiService.functionCodeStats(sourceIp, destinationIp, fromLdt, toLdt));
+                dpiService.functionCodeStats(sourceIp, destinationIp, pcapSessionId, fromLdt, toLdt));
     }
 
     /** Function-code histogram for any traffic touching a given IP. */

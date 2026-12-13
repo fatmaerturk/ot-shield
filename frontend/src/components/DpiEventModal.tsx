@@ -14,6 +14,7 @@ import dpiService, { DpiEvent, FunctionCodeStat } from '../services/dpiService';
 export type DpiModalScope =
   | { kind: 'edge'; sourceIp: string; destinationIp: string; title?: string }
   | { kind: 'node'; ip: string; title?: string }
+  | { kind: 'session'; pcapSessionId: string; title?: string }
   | { kind: 'global'; title?: string };
 
 interface Props {
@@ -51,6 +52,8 @@ const DpiEventModal: React.FC<Props> = ({ open, scope, onClose }) => {
         ? dpiService.recentForEdge(scope.sourceIp, scope.destinationIp, 25)
         : scope.kind === 'node'
         ? dpiService.recentForNode(scope.ip, 25)
+        : scope.kind === 'session'
+        ? dpiService.search({ pcapSessionId: scope.pcapSessionId, size: 25 }).then((p) => p.content)
         : dpiService.search({ size: 25 }).then((p) => p.content);
 
     const statsPromise: Promise<FunctionCodeStat[]> =
@@ -58,6 +61,8 @@ const DpiEventModal: React.FC<Props> = ({ open, scope, onClose }) => {
         ? dpiService.functionStats({ sourceIp: scope.sourceIp, destinationIp: scope.destinationIp })
         : scope.kind === 'node'
         ? dpiService.nodeStats(scope.ip)
+        : scope.kind === 'session'
+        ? dpiService.functionStats({ pcapSessionId: scope.pcapSessionId })
         : dpiService.functionStats({});
 
     Promise.all([eventsPromise.catch(() => []), statsPromise.catch(() => [])])

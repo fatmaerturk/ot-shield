@@ -256,6 +256,12 @@ const Dashboard: React.FC = () => {
   });
   // Ensure we always have an array to loop over
   const safePacketInfos = Array.isArray(packetInfos) ? packetInfos : [];
+  // The pcap import-job id of the capture currently being analysed. Persisted
+  // like packetInfos/ioas so the DPI tab (and anything capture-scoped) still
+  // knows which capture to show after navigating away and back.
+  const [pcapSessionId, setPcapSessionId] = useState<string | null>(() => {
+    try { return localStorage.getItem('pcapSessionId') || null; } catch { return null; }
+  });
   // Bumped on every successful pcap upload so the embedded Network Topology
   // refetches - the dissected packets persist as DpiEvents and become new
   // observed-connection edges, which the topology must reload to show.
@@ -577,6 +583,10 @@ const Dashboard: React.FC = () => {
     // Reset Indicators of Attack for the new capture - the tab reflects only the
     // file currently being analyzed, not an accumulation across uploads.
     setIOAs([]);
+    // Reset the capture scope so the DPI tab doesn't show the previous upload's
+    // events while the new one is still parsing.
+    setPcapSessionId(null);
+    try { localStorage.removeItem('pcapSessionId'); } catch { /* ignore */ }
     setTotalPacketCount(null);
 
     // Validate file type
@@ -688,6 +698,9 @@ const Dashboard: React.FC = () => {
             // indicators appear together.
             try {
               if (s.pcapSessionId) {
+                // Scope the DPI tab (and any capture-scoped view) to this upload.
+                setPcapSessionId(s.pcapSessionId);
+                try { localStorage.setItem('pcapSessionId', s.pcapSessionId); } catch { /* ignore */ }
                 const anomRes = await api.get<BackendAnomaly[]>(
                   `/api/anomalies/by-pcap-session/${encodeURIComponent(s.pcapSessionId)}`,
                   { timeout: 30000 }
@@ -3141,7 +3154,7 @@ const Dashboard: React.FC = () => {
             icon={<Icon.Bolt className="w-5 h-5" />}
           >
             <Suspense fallback={<div className="p-6 text-center text-sm text-slate-500">Loading DPI…</div>}>
-              <DpiDashboardWidget />
+              <DpiDashboardWidget pcapSessionId={pcapSessionId} />
             </Suspense>
           </Panel>
         )}

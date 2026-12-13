@@ -71,6 +71,8 @@ export interface DpiSearchParams {
   protocol?: string;
   /** read / write / other. */
   pduKind?: string;
+  /** Scope to a single uploaded capture (pcap import job id). */
+  pcapSessionId?: string;
   /** ISO-8601 local date-time, e.g. `"2024-04-20T12:00:00"`. */
   from?: string;
   to?: string;
@@ -81,6 +83,8 @@ export interface DpiSearchParams {
 export interface StatsParams {
   sourceIp?: string;
   destinationIp?: string;
+  /** Scope to a single uploaded capture (pcap import job id). */
+  pcapSessionId?: string;
   from?: string;
   to?: string;
 }

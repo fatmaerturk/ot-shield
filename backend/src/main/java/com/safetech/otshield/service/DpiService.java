@@ -40,7 +40,7 @@ public class DpiService {
      * {@code ip} matches either src OR dst (node-centric view).
      */
     public Page<DpiEventDTO> search(String sourceIp, String destinationIp, String ip,
-                                     String protocol, String pduKind,
+                                     String protocol, String pduKind, String pcapSessionId,
                                      LocalDateTime from, LocalDateTime to,
                                      int page, int size) {
         Pageable pageable = PageRequest.of(page, size);
@@ -50,6 +50,7 @@ public class DpiService {
                 emptyToNull(ip),
                 emptyToNull(protocol),
                 emptyToNull(pduKind),
+                emptyToNull(pcapSessionId),
                 from, to, pageable);
         return events.map(e -> DpiEventDTO.fromEntity(e, false));
     }
@@ -77,9 +78,10 @@ public class DpiService {
     // ------------------------------------------------------------------
 
     public List<FunctionCodeStatDTO> functionCodeStats(String sourceIp, String destinationIp,
+                                                       String pcapSessionId,
                                                        LocalDateTime from, LocalDateTime to) {
         List<Object[]> rows = repository.functionCodeStats(
-                emptyToNull(sourceIp), emptyToNull(destinationIp), from, to);
+                emptyToNull(sourceIp), emptyToNull(destinationIp), emptyToNull(pcapSessionId), from, to);
         return rows.stream().map(DpiService::toStatDTO).toList();
     }
 

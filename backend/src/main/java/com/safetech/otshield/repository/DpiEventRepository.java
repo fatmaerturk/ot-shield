@@ -54,6 +54,7 @@ public interface DpiEventRepository extends JpaRepository<DpiEvent, String> {
               (CAST(:ip AS string) IS NULL OR e.sourceIp = :ip OR e.destinationIp = :ip) AND
               (CAST(:protocol AS string) IS NULL OR e.protocol = :protocol) AND
               (CAST(:pduKind AS string) IS NULL OR e.pduKind = :pduKind) AND
+              (CAST(:pcapSessionId AS string) IS NULL OR e.pcapSessionId = :pcapSessionId) AND
               (CAST(:from AS timestamp) IS NULL OR e.eventTime >= :from) AND
               (CAST(:to AS timestamp) IS NULL OR e.eventTime <= :to)
             ORDER BY e.eventTime DESC
@@ -64,6 +65,7 @@ public interface DpiEventRepository extends JpaRepository<DpiEvent, String> {
             @Param("ip") String ip,
             @Param("protocol") String protocol,
             @Param("pduKind") String pduKind,
+            @Param("pcapSessionId") String pcapSessionId,
             @Param("from") LocalDateTime from,
             @Param("to") LocalDateTime to,
             Pageable pageable
@@ -121,6 +123,7 @@ public interface DpiEventRepository extends JpaRepository<DpiEvent, String> {
             FROM DpiEvent e
             WHERE (CAST(:sourceIp AS string) IS NULL OR e.sourceIp = :sourceIp)
               AND (CAST(:destinationIp AS string) IS NULL OR e.destinationIp = :destinationIp)
+              AND (CAST(:pcapSessionId AS string) IS NULL OR e.pcapSessionId = :pcapSessionId)
               AND (CAST(:from AS timestamp) IS NULL OR e.eventTime >= :from)
               AND (CAST(:to AS timestamp) IS NULL OR e.eventTime <= :to)
               AND e.functionCode IS NOT NULL
@@ -130,6 +133,7 @@ public interface DpiEventRepository extends JpaRepository<DpiEvent, String> {
     List<Object[]> functionCodeStats(
             @Param("sourceIp") String sourceIp,
             @Param("destinationIp") String destinationIp,
+            @Param("pcapSessionId") String pcapSessionId,
             @Param("from") LocalDateTime from,
             @Param("to") LocalDateTime to
     );

@@ -78,7 +78,7 @@ public class AttackerTimelineService {
 
         // 2) DPI events where this IP was the source (pcap traffic)
         List<DpiEvent> dpi = dpiEventRepository
-                .search(ip, null, null, null, null, null, null, PageRequest.of(0, DPI_CAP))
+                .search(ip, null, null, null, null, null, null, null, PageRequest.of(0, DPI_CAP))
                 .getContent();
         for (DpiEvent e : dpi) {
             boolean write = Boolean.TRUE.equals(e.getIsWrite());
