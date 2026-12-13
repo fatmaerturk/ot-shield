@@ -46,14 +46,19 @@ const MitreMatrix: React.FC<MitreMatrixProps> = ({ highlightedTechniqueIds = [],
       // Overlay the techniques actually observed across all attackers (the
       // aggregate honeypot TTP report). IDs appear inside "T0846 Name" strings,
       // so we scan for MITRE ICS ids. Never fabricated - absence keeps cells cold.
-      try {
-        const rep = await api.get('/api/honeypot/ttp-analysis');
-        const ids = (JSON.stringify(rep.data).match(/T0\d{3,4}/g) || []).map(s => s.toUpperCase());
-        if (!cancelled) setObservedIds(new Set(ids));
-      } catch { /* leave observed empty on failure */ }
+      // Only on the standalone page: when embedded in the dashboard's per-capture
+      // tab we highlight ONLY the uploaded capture's techniques (so the lit cells
+      // match the tab's technique count), so skip this global overlay.
+      if (!embedded) {
+        try {
+          const rep = await api.get('/api/honeypot/ttp-analysis');
+          const ids = (JSON.stringify(rep.data).match(/T0\d{3,4}/g) || []).map(s => s.toUpperCase());
+          if (!cancelled) setObservedIds(new Set(ids));
+        } catch { /* leave observed empty on failure */ }
+      }
     })();
     return () => { cancelled = true; };
-  }, []);
+  }, [embedded]);
 
   // Shell-first: render the hero and matrix panel immediately. The hero stats
   // and the matrix grid show pulsing skeletons (not 0 / "No matrix data yet")
@@ -73,6 +78,10 @@ const MitreMatrix: React.FC<MitreMatrixProps> = ({ highlightedTechniqueIds = [],
   const highlightSet = new Set(highlightedTechniqueIds.map(id => id.toUpperCase()));
   const isObserved = (t: TtpTechnique) => {
     const id = (t.id || '').toUpperCase();
+    // Embedded (dashboard per-capture tab): light only this capture's techniques
+    // so the matrix matches the tab badge. Standalone: also surface all-time
+    // observed telemetry + the taxonomy's own observation counts.
+    if (embedded) return highlightSet.has(id);
     return t.observationCount > 0 || highlightSet.has(id) || observedIds.has(id);
   };
 
@@ -163,11 +172,11 @@ const MitreMatrix: React.FC<MitreMatrixProps> = ({ highlightedTechniqueIds = [],
           <div className="mt-4 flex items-center gap-4 text-xs text-slate-500">
             <div className="flex items-center gap-2">
               <div className="w-4 h-4 rounded bg-gradient-to-r from-rose-500 to-fuchsia-500"></div>
-              <span>Observed in environment</span>
+              <span>{embedded ? 'Detected in this capture' : 'Observed in environment'}</span>
             </div>
             <div className="flex items-center gap-2">
               <div className="w-4 h-4 rounded bg-white ring-1 ring-slate-200"></div>
-              <span>Not currently observed</span>
+              <span>{embedded ? 'Not in this capture' : 'Not currently observed'}</span>
             </div>
           </div>
     </>
