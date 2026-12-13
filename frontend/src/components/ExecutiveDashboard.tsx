@@ -270,13 +270,12 @@ const ExecutiveDashboard: React.FC = () => {
 
   // Crown jewels: high-criticality assets (server-side count).
   const totalCrownJewels = overview?.crownJewels ?? 0;
-  // Crown jewels under active attacker interest = high-risk assets that are
-  // themselves CRITICAL/HIGH (identical to the old crownJewels ∩ highRisk set).
-  const criticalAssetsAtRisk = useMemo(() => {
-    return highRiskAssets.filter(
-      (a) => a.criticalityLevel === 'CRITICAL' || a.criticalityLevel === 'HIGH'
-    ).length;
-  }, [highRiskAssets]);
+  // Crown jewels actually UNDER ACTIVE PROBING = crown-jewel assets targeted by
+  // a detected anomaly in the recent window (real attacker interest), counted
+  // server-side. This replaces the old static risk-score proxy, which flagged
+  // nearly every crown jewel by construction (CRITICAL/HIGH => high static score
+  // => "at risk"), so the figure was a tautology, not a threat signal.
+  const criticalAssetsAtRisk = overview?.crownJewelsAtRisk ?? 0;
 
   // Confirmed incidents (last 24h proxy from recentAttacks24h, fallback to alert critical+high)
   const confirmedIncidents = useMemo(() => {
@@ -572,7 +571,9 @@ const ExecutiveDashboard: React.FC = () => {
                     {' '}{residualRiskLevel === 'LOW' ? 'stable' : residualRiskLevel === 'MODERATE' ? 'monitored' : 'elevated'}
                   </span>.
                   <span className="block text-violet-100/95 font-medium text-xl md:text-2xl mt-2">
-                    {criticalAssetsAtRisk} crown-jewel asset{criticalAssetsAtRisk === 1 ? '' : 's'} under active attacker interest, all contained at decoy layer.
+                    {criticalAssetsAtRisk === 0
+                      ? 'No crown-jewel assets targeted by detected attacker activity in the last 30 days.'
+                      : `${criticalAssetsAtRisk} crown-jewel asset${criticalAssetsAtRisk === 1 ? '' : 's'} targeted by detected attacker activity (last 30 days).`}
                   </span>
                 </h1>
 
@@ -722,7 +723,7 @@ const ExecutiveDashboard: React.FC = () => {
             {
               label: 'Crown Jewels at Risk',
               value: `${criticalAssetsAtRisk} / ${totalCrownJewels}`,
-              hint: totalCrownJewels > 0 ? 'High-value OT assets under active probing' : 'No crown jewel assets defined',
+              hint: totalCrownJewels > 0 ? 'Crown jewels targeted by detected attacker activity (30d)' : 'No crown jewel assets defined',
               icon: <Icon.Lock className="w-5 h-5" />,
               color: 'rose',
               progress: totalCrownJewels > 0 ? (criticalAssetsAtRisk / totalCrownJewels) * 100 : 0,

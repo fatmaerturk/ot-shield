@@ -122,6 +122,7 @@ export interface AssetOverview {
   total: number;
   monitored: number;
   crownJewels: number;                 // CRITICAL + HIGH criticality
+  crownJewelsAtRisk?: number;          // crown jewels targeted by a detected anomaly (30d) - real probing
   byPurdueLevel: Record<string, number>; // enum-name keyed (LEVEL_0..)
   topRisk: AssetDTO[];                 // top 5 by stored risk (register fallback)
 }

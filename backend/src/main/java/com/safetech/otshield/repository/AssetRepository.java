@@ -108,6 +108,27 @@ public interface AssetRepository extends JpaRepository<Asset, String> {
     @Query("SELECT a FROM Asset a WHERE a.riskScore >= :minRiskScore ORDER BY a.riskScore DESC")
     List<Asset> findAssetsWithHighRiskScore(@Param("minRiskScore") Integer minRiskScore);
 
+    /**
+     * Count crown-jewel assets (CRITICAL/HIGH criticality) whose IP address is
+     * the TARGET of a detected anomaly since {@code since}. This is the real
+     * "under active probing" signal: an asset counts only when attacker-driven
+     * activity (a DPI anomaly) actually hit it, not merely because its static
+     * risk score is high. The subquery over {@code Anomaly.destinationIp} is the
+     * observed attacker interest; matching it to the inventory by IP gives the
+     * honest count (which may legitimately be small or zero).
+     */
+    @Query("""
+            SELECT COUNT(DISTINCT a.id) FROM Asset a
+            WHERE a.criticalityLevel IN :levels
+              AND a.ipAddress IS NOT NULL
+              AND a.ipAddress IN (
+                SELECT an.destinationIp FROM Anomaly an
+                WHERE an.destinationIp IS NOT NULL AND an.detectedAt >= :since
+              )
+            """)
+    long countCrownJewelsUnderProbing(@Param("levels") Collection<Asset.CriticalityLevel> levels,
+                                      @Param("since") LocalDateTime since);
+
     /** Distinct OT protocols spoken by inventoried assets, used as the reference
      *  set when normalising attack-volume-weighted risk. */
     @Query("SELECT DISTINCT a.protocol FROM Asset a WHERE a.protocol IS NOT NULL")

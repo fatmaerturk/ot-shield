@@ -39,6 +39,9 @@ public class AssetService {
     /** Max uplift (points) added to an asset's structural risk when its OT
      *  protocol is the most-attacked one in the inventory. */
     private static final int THREAT_WEIGHT_MAX = 20;
+    // Window for "crown jewels under active probing" - how recent a targeting
+    // anomaly must be for the asset to count as actively probed.
+    private static final int CROWN_JEWEL_PROBING_WINDOW_DAYS = 30;
 
     /**
      * Create a new asset
@@ -747,6 +750,14 @@ public class AssetService {
             }
         }
         out.put("crownJewels", crown);
+
+        // Real "under active probing": crown jewels actually TARGETED by a
+        // detected anomaly in the recent window - NOT merely high static risk.
+        // Honest signal; may be far below crownJewels when little is being hit.
+        long crownAtRisk = assetRepository.countCrownJewelsUnderProbing(
+                List.of(Asset.CriticalityLevel.CRITICAL, Asset.CriticalityLevel.HIGH),
+                LocalDateTime.now().minusDays(CROWN_JEWEL_PROBING_WINDOW_DAYS));
+        out.put("crownJewelsAtRisk", crownAtRisk);
 
         List<AssetDTO> topRisk = assetRepository.findTopByRiskScore(PageRequest.of(0, 5))
                 .stream().map(assetMapper::toDto).collect(Collectors.toList());
