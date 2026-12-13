@@ -1,4 +1,4 @@
-import React, { useState, useCallback, useEffect, useRef, useMemo, ReactElement } from 'react';
+import React, { useState, useCallback, useEffect, useRef, useMemo, ReactElement, Suspense, lazy } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { useDropzone } from 'react-dropzone';
 import { Network, DataSet } from 'vis-network/standalone';
@@ -6,17 +6,18 @@ import api from '../services/api';
 import { motion } from 'framer-motion';
 import { SunIcon, MoonIcon, BellIcon } from '@heroicons/react/24/solid';
 import { ExclamationCircleIcon, InformationCircleIcon, XMarkIcon, BugAntIcon, ShieldCheckIcon } from '@heroicons/react/24/outline';
-import PulsingMarker from './PulsingMarker';
-import { MapContainer, TileLayer, Marker, Popup, Polyline } from 'react-leaflet';
-import L from 'leaflet';
 import { Pie, Bar, Doughnut } from 'react-chartjs-2';
 import '../chartSetup'; // chart.js dark-theme defaults (kept out of the main bundle)
 import { Chart as ChartJS, ArcElement, Tooltip, Legend, CategoryScale, LinearScale, BarElement } from 'chart.js';
 import { User, LoginResponse, ApiResponse } from '../types/user';
-import MitreMatrix from './MitreMatrix'; // MitreMatrix bileşenini import et
-import DpiDashboardWidget from './DpiDashboardWidget';
-import NetworkTopology from './NetworkTopology';
 import { Icon, PageHero, KpiCard, Panel } from './theme';
+
+// Heavy, tab-gated children are code-split so their bundles (MITRE matrix, the
+// vis-network topology, the DPI widget) load only when their tab is opened,
+// instead of riding in the initial Dashboard chunk.
+const MitreMatrix = lazy(() => import('./MitreMatrix'));
+const DpiDashboardWidget = lazy(() => import('./DpiDashboardWidget'));
+const NetworkTopology = lazy(() => import('./NetworkTopology'));
 
 // Add ResizeObserver error handling
 if (typeof window !== 'undefined') {
@@ -110,7 +111,6 @@ const publicIPsForTesting = [
   '91.198.174.192', '172.217.160.142', '104.18.32.7', '142.250.184.174', '35.241.6.203',
   // Add more diverse IPs if desired
 ];
-const destinationCoords: L.LatLngTuple = [39.9334, 32.8597]; // Ankara as placeholder destination
 const protocolColors: Record<string, string> = {
   TCP: '#ff0000', // Red
   UDP: '#00ff00', // Lime
@@ -250,7 +250,6 @@ const Dashboard: React.FC = () => {
   const [isListening, setIsListening] = useState(false);
   const [livePackets, setLivePackets] = useState<PacketInfo[]>([]);
   const liveIntervalRef = useRef<NodeJS.Timeout | null>(null);
-  const [liveMarkers, setLiveMarkers] = useState<{ ip: string; count: number; lat: number; lon: number; protocol: string }[]>([]);
   const livePacketBufferRef = useRef<PacketInfo[]>([]); // buffer for throttled live updates
   const [liveFilterText, setLiveFilterText] = useState<string>(''); // filter for live table
   // New state for live packet table sorting
@@ -280,75 +279,70 @@ const Dashboard: React.FC = () => {
   const MAX_TABLE_PACKETS = 50000;
   const [ioas, setIOAs] = useState<IOA[]>([]);
 
-  // Function to convert IOA to Alert and send to backend
+  // Function to convert IOAs to Alerts and persist them in ONE request.
   const sendIOAsToBackend = useCallback(async (ioas: IOA[]) => {
+    if (!ioas || ioas.length === 0) return;
+
+    // Map IOA severity to AlertSeverity
+    const severityMap: Record<string, string> = {
+      'critical': 'CRITICAL',
+      'high': 'HIGH',
+      'medium': 'MEDIUM',
+      'low': 'LOW'
+    };
+
+    // Map IOA type to AlertType
+    const typeMap: Record<string, string> = {
+      'Potential DDoS Attack': 'DDoS_ATTACK',
+      'Potential SYN Flood Attack': 'DDoS_ATTACK',
+      'Potential UDP Flood Attack': 'DDoS_ATTACK',
+      'Potential ICMP Flood Attack': 'DDoS_ATTACK',
+      'Port Scanning': 'PORT_SCAN',
+      'Potential Data Exfiltration': 'DATA_LEAKAGE',
+      'Potential Command Injection': 'COMMAND_INJECTION',
+      'Potential SQL Injection': 'SQL_INJECTION',
+      'Potential XSS Attack': 'XSS_ATTACK',
+      'Potential Directory Traversal': 'PATH_TRAVERSAL',
+      'Potential SSH Brute Force': 'BRUTE_FORCE',
+      'Potential RDP Brute Force': 'BRUTE_FORCE',
+      'Potential ARP Spoofing': 'INTRUSION_DETECTION',
+      'Potential DNS Tunneling': 'MALWARE_DETECTION',
+      'Potential HTTP Tunneling': 'MALWARE_DETECTION',
+      'Potential Buffer Overflow': 'INTRUSION_DETECTION',
+      'Unusual Level Communication': 'ANOMALY_DETECTION'
+    };
+
+    // Build the whole batch, then persist it with a single /bulk round-trip
+    // instead of one POST per IOA.
+    const payload = ioas.map((ioa) => ({
+      title: ioa.type,
+      description: ioa.description,
+      severity: severityMap[ioa.severity] || 'MEDIUM',
+      type: typeMap[ioa.type] || 'ANOMALY_DETECTION',
+      source: 'PCAP_Analysis',
+      sourceIp: ioa.sourceIp,
+      destinationIp: ioa.destinationIp,
+      protocol: ioa.protocol || 'Unknown',
+      rawData: JSON.stringify({
+        evidence: ioa.evidence,
+        mitreTactic: ioa.mitreTactic,
+        mitreTechnique: ioa.mitreTechnique,
+        mitreId: ioa.mitreId,
+        timestamp: ioa.timestamp
+      }),
+      tags: [ioa.type, 'PCAP', 'IOA'],
+      riskScore: ioa.severity === 'critical' ? 90 :
+                ioa.severity === 'high' ? 70 :
+                ioa.severity === 'medium' ? 50 : 30,
+      confidenceScore: 75
+    }));
+
     try {
-      const alertPromises = ioas.map(async (ioa) => {
-        // Map IOA severity to AlertSeverity
-        const severityMap: Record<string, string> = {
-          'critical': 'CRITICAL',
-          'high': 'HIGH', 
-          'medium': 'MEDIUM',
-          'low': 'LOW'
-        };
-
-        // Map IOA type to AlertType
-        const typeMap: Record<string, string> = {
-          'Potential DDoS Attack': 'DDoS_ATTACK',
-          'Potential SYN Flood Attack': 'DDoS_ATTACK',
-          'Potential UDP Flood Attack': 'DDoS_ATTACK',
-          'Potential ICMP Flood Attack': 'DDoS_ATTACK',
-          'Port Scanning': 'PORT_SCAN',
-          'Potential Data Exfiltration': 'DATA_LEAKAGE',
-          'Potential Command Injection': 'COMMAND_INJECTION',
-          'Potential SQL Injection': 'SQL_INJECTION',
-          'Potential XSS Attack': 'XSS_ATTACK',
-          'Potential Directory Traversal': 'PATH_TRAVERSAL',
-          'Potential SSH Brute Force': 'BRUTE_FORCE',
-          'Potential RDP Brute Force': 'BRUTE_FORCE',
-          'Potential ARP Spoofing': 'INTRUSION_DETECTION',
-          'Potential DNS Tunneling': 'MALWARE_DETECTION',
-          'Potential HTTP Tunneling': 'MALWARE_DETECTION',
-          'Potential Buffer Overflow': 'INTRUSION_DETECTION',
-          'Unusual Level Communication': 'ANOMALY_DETECTION'
-        };
-
-        const alertData = {
-          title: ioa.type,
-          description: ioa.description,
-          severity: severityMap[ioa.severity] || 'MEDIUM',
-          type: typeMap[ioa.type] || 'ANOMALY_DETECTION',
-          source: 'PCAP_Analysis',
-          sourceIp: ioa.sourceIp,
-          destinationIp: ioa.destinationIp,
-          protocol: ioa.protocol || 'Unknown',
-          rawData: JSON.stringify({
-            evidence: ioa.evidence,
-            mitreTactic: ioa.mitreTactic,
-            mitreTechnique: ioa.mitreTechnique,
-            mitreId: ioa.mitreId,
-            timestamp: ioa.timestamp
-          }),
-          tags: [ioa.type, 'PCAP', 'IOA'],
-          riskScore: ioa.severity === 'critical' ? 90 : 
-                    ioa.severity === 'high' ? 70 :
-                    ioa.severity === 'medium' ? 50 : 30,
-          confidenceScore: 75
-        };
-
-        return api.post('/api/alerts', alertData);
-      });
-
-      const results = await Promise.allSettled(alertPromises);
-      const successful = results.filter(result => result.status === 'fulfilled').length;
-      const failed = results.filter(result => result.status === 'rejected').length;
-      
-      console.log(`Successfully created ${successful} alerts, ${failed} failed`);
-      
-      if (successful > 0) {
-        setUploadStatus(`PCAP analysis completed. ${successful} security alerts created in database.`);
+      const res = await api.post<any[]>('/api/alerts/bulk', payload);
+      const created = Array.isArray(res.data) ? res.data.length : payload.length;
+      if (created > 0) {
+        setUploadStatus(`PCAP analysis completed. ${created} security alerts created in database.`);
       }
-      
     } catch (error) {
       console.error('Error sending IOAs to backend:', error);
       setUploadStatus('Error: Failed to save alerts to database.');
@@ -891,11 +885,8 @@ const Dashboard: React.FC = () => {
       try {
         setFetchInterfacesError('');
         setLiveStatusMessage('Fetching network interfaces...');
-        console.log('Fetching network interfaces from /pcap/interfaces...');
         const response = await api.get<NetworkInterfaceInfo[]>('/pcap/interfaces'); // Use correct endpoint
-        console.log('Response received:', response);
         const interfaces = response.data || [];
-        console.log('Interfaces found:', interfaces);
         setNetworkInterfaces(interfaces);
         setLiveStatusMessage(''); // Clear loading message
 
@@ -966,7 +957,6 @@ const Dashboard: React.FC = () => {
         setLiveStatusMessage(`Connected. Capturing on ${interfaceName}...`);
         setIsListening(true);
         setLivePackets([]);
-        setLiveMarkers([]);
         try {
            socket.send(JSON.stringify({ action: 'start', interfaceName }));
            // start capture
@@ -1017,7 +1007,6 @@ const Dashboard: React.FC = () => {
       };
 
       socket.onclose = (event) => {
-        console.log(`[LiveTraffic] WebSocket closed. Code: ${event.code}, Reason: ${event.reason}`);
         if (isListening) { setLiveStatusMessage(`WebSocket closed: ${event.reason || 'Connection ended'}. Code: ${event.code}`); }
         setIsListening(false);
         liveWebSocketRef.current = null;
@@ -1027,9 +1016,8 @@ const Dashboard: React.FC = () => {
 
   const disconnectWebSocket = () => {
       if (liveWebSocketRef.current) {
-          console.log("[LiveTraffic] Closing WebSocket connection intentionally.");
           setLiveStatusMessage('Stopping capture...');
-          try { liveWebSocketRef.current.send(JSON.stringify({ action: 'stop' })); console.log("[LiveTraffic] Sent STOP command.");
+          try { liveWebSocketRef.current.send(JSON.stringify({ action: 'stop' }));
           } catch (err) { console.error("[LiveTraffic] Error sending STOP command:", err); }
           liveWebSocketRef.current.close(1000, "User stopped capture");
           liveWebSocketRef.current = null;
@@ -1052,74 +1040,15 @@ const Dashboard: React.FC = () => {
   useEffect(() => {
       return () => {
           if (liveWebSocketRef.current) {
-              console.log("[LiveTraffic] Cleaning up WebSocket on component unmount.");
               liveWebSocketRef.current.close(1000, "Component unmounted");
               liveWebSocketRef.current = null;
           }
       };
   }, []);
 
-  // Effect to geolocate live source IPs (Adapted from Honeypot)
-  useEffect(() => {
-    const isPrivateIP = (ip: string): boolean => {
-      const parts = ip.split('.').map(Number);
-      if (parts[0] === 10) return true;
-      if (parts[0] === 172 && parts[1] >= 16 && parts[1] <= 31) return true;
-      if (parts[0] === 192 && parts[1] === 168) return true;
-      return false;
-    };
-
-    console.log('[LiveTraffic] Geolocation Effect Triggered. Listening:', isListening, 'Sources:', livePackets.length);
-
-    // Only run if listening and have IPs
-    if (!isListening || livePackets.length === 0) {
-        console.log('[LiveTraffic] Clearing live markers (not listening or no sources).');
-        setLiveMarkers([]); // Clear markers if not listening or no sources
-        return;
-    } 
-
-    // Correctly map over livePackets, removing non-existent 'count'
-    const ipsToGeolocate = livePackets.filter(({ sourceIp }) => !isPrivateIP(sourceIp));
-
-    if (ipsToGeolocate.length === 0) {
-        console.log('[LiveTraffic] No public IPs found to geolocate.');
-        // Optionally clear markers if only private IPs were generated
-        // setLiveMarkers([]); 
-        return;
-    }
-
-    Promise.all(
-      ipsToGeolocate
-        // Remove 'count' from destructuring as it's not on PacketInfo
-        .map(({ sourceIp, protocol }) =>
-          // Offline geolocation via the backend (MaxMind GeoLite2). Previously
-          // this called ipapi.co directly, leaking source IPs to a third party
-          // and breaking the product's offline / air-gap promise.
-          api.get(`/api/geo/${sourceIp}`)
-            .then((res: any) => {
-              const data = res.data;
-              if (data && data.lat != null && data.lon != null) {
-                 return { ip: sourceIp, protocol, lat: data.lat, lon: data.lon };
-              }
-              return null;
-            })
-            .catch((error) => {
-                console.error(`[LiveTraffic] Geolocation error for ${sourceIp}:`, error);
-                return null;
-            })
-        )
-    ).then(results => {
-        const validMarkers = results.filter((m): m is any => m !== null);
-        console.log('[LiveTraffic] Geolocation results (filtered):', validMarkers);
-        // Update liveMarkers only if still listening to avoid race condition
-        if (isListening) {
-            console.log('[LiveTraffic] Updating liveMarkers state.');
-            setLiveMarkers(validMarkers);
-        } else {
-            console.log('[LiveTraffic] Not updating state, listening stopped.');
-        }
-    });
-  }, [livePackets, isListening]); // Rerun when sources change or listening stops
+  // NOTE: the old "geolocate live source IPs" effect was removed. Its only output
+  // (liveMarkers) fed a Leaflet map that no longer exists in this view, so it was
+  // firing /api/geo lookups whose results were never rendered - pure dead work.
 
   // Add throttled update interval for live packets
   useEffect(() => {
@@ -1133,7 +1062,6 @@ const Dashboard: React.FC = () => {
   }, []);
 
   useEffect(() => {
-    console.log('Packet Infos:', packetInfos);
     // Reset network rendered state when re-rendering
     setIsNetworkRendered(false);
     if (networkContainer.current && safePacketInfos.length > 0) {
@@ -1194,7 +1122,6 @@ const Dashboard: React.FC = () => {
         }
       });
 
-      console.log('Node Data:', nodeData);
 
       // Configure network options
       const options = {
@@ -1418,12 +1345,10 @@ const Dashboard: React.FC = () => {
         // Show stabilization progress with animation
         if (params.iterations > 0) {
           const progress = Math.round((params.iterations / 1000) * 100);
-          console.log(`Network stabilizing: ${progress}%`);
         }
       });
 
       networkInstance.on('stabilizationIterationsDone', () => {
-        console.log('Network stabilization complete');
         // Add a subtle animation effect when stabilization is complete
         networkInstance.fit({ animation: { duration: 800, easingFunction: 'easeInOutQuart' } });
         // Mark network as fully rendered
@@ -1614,7 +1539,6 @@ const Dashboard: React.FC = () => {
     // Update network display based on view mode
     if (liveNetwork) {
       // This would update the network visualization
-      console.log(`Switched to ${view} view`);
     }
   }, [liveNetwork]);
 
@@ -1649,7 +1573,6 @@ const Dashboard: React.FC = () => {
     // Update network display based on view mode
     if (network) {
       // This would update the network visualization
-      console.log(`Switched to ${view} view`);
     }
   }, [network]);
 
@@ -2582,7 +2505,9 @@ const Dashboard: React.FC = () => {
                 header-bearing Panel here would duplicate that header. The full
                 /network-topology page stays reachable via the inner shortcut. */}
             <div className="bg-white rounded-2xl ring-1 ring-slate-200/70 shadow-sm overflow-hidden">
-              <NetworkTopology embedded reloadToken={topoReloadKey} scopedPackets={safePacketInfos} />
+              <Suspense fallback={<div className="p-6 text-center text-sm text-slate-500">Loading topology…</div>}>
+                <NetworkTopology embedded reloadToken={topoReloadKey} scopedPackets={safePacketInfos} />
+              </Suspense>
             </div>
             {/* PCAP Packet Table (Panel-wrapped, design-system aligned) */}
             <Panel
@@ -3142,7 +3067,9 @@ const Dashboard: React.FC = () => {
             icon={<Icon.Target className="w-5 h-5" />}
             className="h-[calc(100vh-15rem)] overflow-y-auto"
           >
-            <MitreMatrix highlightedTechniqueIds={detectedMitreIds} />
+            <Suspense fallback={<div className="p-6 text-center text-sm text-slate-500">Loading matrix…</div>}>
+              <MitreMatrix highlightedTechniqueIds={detectedMitreIds} />
+            </Suspense>
           </Panel>
         )}
 
@@ -3152,7 +3079,9 @@ const Dashboard: React.FC = () => {
             subtitle="Function codes & payload-level anomalies across industrial protocols"
             icon={<Icon.Bolt className="w-5 h-5" />}
           >
-            <DpiDashboardWidget />
+            <Suspense fallback={<div className="p-6 text-center text-sm text-slate-500">Loading DPI…</div>}>
+              <DpiDashboardWidget />
+            </Suspense>
           </Panel>
         )}
       </div>

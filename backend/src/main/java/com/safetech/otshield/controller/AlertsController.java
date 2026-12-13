@@ -151,6 +151,33 @@ public class AlertsController {
     }
 
     /**
+     * Create many alerts in one request. Lets a client that detects a batch of
+     * indicators (e.g. the PCAP analysis on the dashboard) persist them with a
+     * single round-trip and one DB flush, instead of firing one POST per alert.
+     * @param alertDtos list of alert DTOs to create
+     * @return the created alert DTOs
+     */
+    @PostMapping("/bulk")
+    public ResponseEntity<List<AlertDTO>> createAlerts(@RequestBody List<AlertDTO> alertDtos) {
+        if (alertDtos == null || alertDtos.isEmpty()) {
+            return ResponseEntity.badRequest().build();
+        }
+        List<Alert> entities = alertDtos.stream()
+                .map(dto -> {
+                    Alert a = alertMapper.toEntity(dto);
+                    if (a.getStatus() == null) {
+                        a.setStatus(AlertStatus.NEW);
+                    }
+                    return a;
+                })
+                .collect(Collectors.toList());
+        List<AlertDTO> saved = alertRepository.saveAll(entities).stream()
+                .map(alertMapper::toDto)
+                .collect(Collectors.toList());
+        return ResponseEntity.status(HttpStatus.CREATED).body(saved);
+    }
+
+    /**
      * Update an existing alert
      * @param id Alert ID
      * @param alertDto Updated alert DTO data
