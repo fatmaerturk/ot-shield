@@ -13,7 +13,9 @@ import org.springframework.data.domain.Pageable;
 import org.springframework.stereotype.Service;
 
 import java.time.LocalDateTime;
+import java.util.LinkedHashMap;
 import java.util.List;
+import java.util.Map;
 import java.util.Optional;
 
 /**
@@ -83,6 +85,30 @@ public class DpiService {
         List<Object[]> rows = repository.functionCodeStats(
                 emptyToNull(sourceIp), emptyToNull(destinationIp), emptyToNull(pcapSessionId), from, to);
         return rows.stream().map(DpiService::toStatDTO).toList();
+    }
+
+    /**
+     * Count summary (writes / reads / exceptions / protocols / total) over the
+     * same scope as {@link #search} / {@link #functionCodeStats}. These are the
+     * whole-capture figures behind the Dashboard DPI card's KPI row, so it no
+     * longer counts only a recent sample.
+     */
+    public Map<String, Long> countsSummary(String sourceIp, String destinationIp, String pcapSessionId,
+                                           LocalDateTime from, LocalDateTime to) {
+        List<Object[]> rows = repository.countsSummary(
+                emptyToNull(sourceIp), emptyToNull(destinationIp), emptyToNull(pcapSessionId), from, to);
+        Object[] r = rows.isEmpty() ? new Object[]{0L, 0L, 0L, 0L, 0L} : rows.get(0);
+        Map<String, Long> out = new LinkedHashMap<>();
+        out.put("writes", asLong(r[0]));
+        out.put("reads", asLong(r[1]));
+        out.put("exceptions", asLong(r[2]));
+        out.put("protocolCount", asLong(r[3]));
+        out.put("total", asLong(r[4]));
+        return out;
+    }
+
+    private static long asLong(Object o) {
+        return (o instanceof Number n) ? n.longValue() : 0L;
     }
 
     public List<FunctionCodeStatDTO> functionCodeStatsForNode(String ip,

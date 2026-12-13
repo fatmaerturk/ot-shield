@@ -89,6 +89,15 @@ export interface StatsParams {
   to?: string;
 }
 
+/** Whole-scope PDU counters (writes/reads/exceptions/protocols/total). */
+export interface DpiCounts {
+  writes: number;
+  reads: number;
+  exceptions: number;
+  protocolCount: number;
+  total: number;
+}
+
 /**
  * Drop undefined/empty/null query fields so axios doesn't send
  * `?sourceIp=undefined` to the backend (which would then 400 or behave
@@ -143,6 +152,25 @@ export const dpiService = {
       params: clean(params as Record<string, unknown>),
     });
     return res.data;
+  },
+
+  /**
+   * Count summary (writes / reads / exceptions / protocolCount / total) over
+   * the given scope. Backs the Dashboard DPI card's KPI row so the counters
+   * cover the WHOLE capture (scoped by pcapSessionId) instead of a sample.
+   */
+  async countsSummary(params: StatsParams = {}): Promise<DpiCounts> {
+    const res = await api.get<Partial<DpiCounts>>('/api/dpi/counts', {
+      params: clean(params as Record<string, unknown>),
+    });
+    const d = res.data || {};
+    return {
+      writes: d.writes ?? 0,
+      reads: d.reads ?? 0,
+      exceptions: d.exceptions ?? 0,
+      protocolCount: d.protocolCount ?? 0,
+      total: d.total ?? 0,
+    };
   },
 
   /** Per-node function-code histogram (traffic where the IP appears either side). */

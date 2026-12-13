@@ -1,5 +1,5 @@
 import React, { useEffect, useMemo, useState } from 'react';
-import dpiService, { DpiEvent, FunctionCodeStat } from '../services/dpiService';
+import dpiService, { DpiEvent, FunctionCodeStat, DpiCounts } from '../services/dpiService';
 import DpiEventModal, { DpiModalScope } from './DpiEventModal';
 
 /**
@@ -28,6 +28,7 @@ interface Props {
 const DpiDashboardWidget: React.FC<Props> = ({ recentLimit = 50, pcapSessionId = null, className = '' }) => {
   const [events, setEvents] = useState<DpiEvent[]>([]);
   const [stats, setStats] = useState<FunctionCodeStat[]>([]);
+  const [counters, setCounters] = useState<DpiCounts>({ writes: 0, reads: 0, exceptions: 0, protocolCount: 0, total: 0 });
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [modalScope, setModalScope] = useState<DpiModalScope | null>(null);
@@ -39,16 +40,22 @@ const DpiDashboardWidget: React.FC<Props> = ({ recentLimit = 50, pcapSessionId =
     setLoading(true);
     setError(null);
     Promise.all([
+      // Recent events feed only the "Recent write PDUs" list (a sample is fine).
       dpiService
         .search({ size: recentLimit, pcapSessionId: sessionId })
         .then((p) => p.content)
         .catch(() => [] as DpiEvent[]),
       dpiService.functionStats({ pcapSessionId: sessionId }).catch(() => [] as FunctionCodeStat[]),
+      // KPI counters cover the WHOLE capture, not the recent sample.
+      dpiService
+        .countsSummary({ pcapSessionId: sessionId })
+        .catch(() => ({ writes: 0, reads: 0, exceptions: 0, protocolCount: 0, total: 0 } as DpiCounts)),
     ])
-      .then(([ev, st]) => {
+      .then(([ev, st, ct]) => {
         if (cancelled) return;
         setEvents(ev);
         setStats(st);
+        setCounters(ct);
       })
       .catch((e) => {
         if (cancelled) return;
@@ -61,22 +68,6 @@ const DpiDashboardWidget: React.FC<Props> = ({ recentLimit = 50, pcapSessionId =
       cancelled = true;
     };
   }, [recentLimit, sessionId]);
-
-  // Counters across the loaded events (not the whole DB - global counts come
-  // from stats totals instead).
-  const counters = useMemo(() => {
-    let writes = 0;
-    let reads = 0;
-    let exceptions = 0;
-    const protocols = new Set<string>();
-    for (const e of events) {
-      if (e.isWrite) writes++;
-      else if (e.pduKind === 'read') reads++;
-      if (e.isException) exceptions++;
-      if (e.protocol) protocols.add(e.protocol);
-    }
-    return { writes, reads, exceptions, protocolCount: protocols.size, total: events.length };
-  }, [events]);
 
   const totalPdu = useMemo(() => stats.reduce((s, r) => s + r.count, 0), [stats]);
   const topStats = useMemo(() => stats.slice(0, 6), [stats]);

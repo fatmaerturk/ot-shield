@@ -100,6 +100,26 @@ public class DpiController {
                 dpiService.functionCodeStats(sourceIp, destinationIp, pcapSessionId, fromLdt, toLdt));
     }
 
+    /**
+     * Count summary (writes / reads / exceptions / protocols / total) over the
+     * same optional scope as {@link #searchEvents}. Backs the Dashboard DPI
+     * card's KPI row so the counters cover the WHOLE capture (scoped by
+     * {@code pcapSessionId}) instead of only the recent-events sample.
+     */
+    @GetMapping("/counts")
+    public ResponseEntity<Map<String, Long>> dpiCounts(
+            @RequestParam(required = false) String sourceIp,
+            @RequestParam(required = false) String destinationIp,
+            @RequestParam(required = false) String pcapSessionId,
+            @RequestParam(required = false) String from,
+            @RequestParam(required = false) String to
+    ) {
+        LocalDateTime fromLdt = parseTs(from);
+        LocalDateTime toLdt = parseTs(to);
+        return ResponseEntity.ok(
+                dpiService.countsSummary(sourceIp, destinationIp, pcapSessionId, fromLdt, toLdt));
+    }
+
     /** Function-code histogram for any traffic touching a given IP. */
     @GetMapping("/stats/node")
     public ResponseEntity<List<FunctionCodeStatDTO>> nodeStats(

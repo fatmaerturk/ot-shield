@@ -139,6 +139,36 @@ public interface DpiEventRepository extends JpaRepository<DpiEvent, String> {
     );
 
     /**
+     * Single-row count summary over the SAME scope as {@link #search} /
+     * {@link #functionCodeStats}: write PDUs, read PDUs, exception PDUs, the
+     * number of distinct protocols and the total PDU count. Lets the Dashboard
+     * DPI card show counters over the WHOLE capture instead of only a recent
+     * sample. Returns one row of [writes, reads, exceptions, protocols, total];
+     * callers take {@code get(0)} (an all-zero row if nothing matched).
+     */
+    @Query("""
+            SELECT
+              SUM(CASE WHEN e.isWrite = true THEN 1L ELSE 0L END),
+              SUM(CASE WHEN (e.isWrite = false OR e.isWrite IS NULL) AND e.pduKind = 'read' THEN 1L ELSE 0L END),
+              SUM(CASE WHEN e.isException = true THEN 1L ELSE 0L END),
+              COUNT(DISTINCT e.protocol),
+              COUNT(e)
+            FROM DpiEvent e
+            WHERE (CAST(:sourceIp AS string) IS NULL OR e.sourceIp = :sourceIp)
+              AND (CAST(:destinationIp AS string) IS NULL OR e.destinationIp = :destinationIp)
+              AND (CAST(:pcapSessionId AS string) IS NULL OR e.pcapSessionId = :pcapSessionId)
+              AND (CAST(:from AS timestamp) IS NULL OR e.eventTime >= :from)
+              AND (CAST(:to AS timestamp) IS NULL OR e.eventTime <= :to)
+            """)
+    List<Object[]> countsSummary(
+            @Param("sourceIp") String sourceIp,
+            @Param("destinationIp") String destinationIp,
+            @Param("pcapSessionId") String pcapSessionId,
+            @Param("from") LocalDateTime from,
+            @Param("to") LocalDateTime to
+    );
+
+    /**
      * Function-code histogram for every PDU touching a given IP (as source or
      * destination). Used when the user clicks a single node.
      */
