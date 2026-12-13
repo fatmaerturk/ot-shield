@@ -204,6 +204,18 @@ const anomalyToIOA = (a: BackendAnomaly): IOA => {
   };
 };
 
+// Drop duplicate indicators by id, keeping the first occurrence. detectIOAs now
+// emits deterministic ids (type + source + timestamp), so the same indicator
+// from the raw heuristics and the DPI engine collapses into one row.
+const dedupeIoas = (list: IOA[]): IOA[] => {
+  const seen = new Set<string>();
+  return list.filter((i) => {
+    if (seen.has(i.id)) return false;
+    seen.add(i.id);
+    return true;
+  });
+};
+
 // First, let's define the correct type for activeTab
 type TabType = 'analysis' | 'live' | 'ioa' | 'mitre' | 'dpi'; // 'dpi' tab added for Phase 3
 
@@ -497,9 +509,11 @@ const Dashboard: React.FC = () => {
       const all = Array.isArray(res.data.packets) ? res.data.packets : [];
       setPacketInfos(all);
       
-      // Process IOAs and send to backend
+      // Process IOAs and send to backend. This capture only: backend IOAs +
+      // raw-packet heuristics over the loaded packets, deduped (replaces, never
+      // merges with a previous capture's list).
       const processedIOAs = res.data.ioas ? res.data.ioas.map(mapIOAToMitre) : [];
-      setIOAs(processedIOAs);
+      setIOAs(dedupeIoas([...processedIOAs, ...detectIOAs(all)]));
       
       // Send IOAs to backend as alerts
       if (processedIOAs.length > 0) {
@@ -527,6 +541,9 @@ const Dashboard: React.FC = () => {
 
     setSelectedFileName(file.name);
     setPacketInfos([]);
+    // Reset Indicators of Attack for the new capture - the tab reflects only the
+    // file currently being analyzed, not an accumulation across uploads.
+    setIOAs([]);
     setTotalPacketCount(null);
 
     // Validate file type
@@ -615,16 +632,20 @@ const Dashboard: React.FC = () => {
             // populate - the same packets the old synchronous upload returned
             // inline. A failure here is non-fatal: the DPI / topology views still
             // hold the full traffic, so fall back to empty cards.
+            let sample: PacketInfo[] = [];
             try {
               const resultRes = await api.get<PacketInfo[]>(
                 `/api/upload/pcap/result/${jobId}`,
                 { timeout: 60000 }
               );
-              setPacketInfos(Array.isArray(resultRes.data) ? resultRes.data : []);
+              sample = Array.isArray(resultRes.data) ? resultRes.data : [];
             } catch (resultErr) {
               console.warn('Could not load parsed sample for dashboard cards:', resultErr);
-              setPacketInfos([]);
             }
+            setPacketInfos(sample);
+            // Raw-packet heuristics over THIS capture's preview sample, combined
+            // below with the capture's scoped DPI-engine anomalies.
+            const rawIoas = detectIOAs(sample);
             // Surface the REAL DPI-engine anomalies raised for this capture
             // (IEC104 / Modbus / S7 protocol anomalies, unauthorized writes,
             // scans, critical control commands) in the Indicators of Attack tab.
@@ -639,16 +660,14 @@ const Dashboard: React.FC = () => {
                   { timeout: 30000 }
                 );
                 const engineIoas = Array.isArray(anomRes.data) ? anomRes.data.map(anomalyToIOA) : [];
-                setIOAs((prev) => {
-                  const seen = new Set(engineIoas.map((i) => i.id));
-                  return [...engineIoas, ...prev.filter((i) => !seen.has(i.id))];
-                });
+                // This capture only: engine anomalies + raw heuristics, deduped.
+                setIOAs(dedupeIoas([...engineIoas, ...rawIoas]));
               } else {
-                setIOAs([]);
+                setIOAs(rawIoas);
               }
             } catch (anomErr) {
               console.warn('Could not load DPI anomalies for IOA tab:', anomErr);
-              setIOAs([]);
+              setIOAs(rawIoas);
             }
             setUploadStatus(msg);
             setUploadCompleted(true);
@@ -674,7 +693,7 @@ const Dashboard: React.FC = () => {
         const assetDetection = data.assetDetection;
         setTotalPacketCount(total);
         setPacketInfos(packets);
-        setIOAs(detectedIoas ? detectedIoas.map(mapIOAToMitre) : []);
+        setIOAs(dedupeIoas([...(detectedIoas ? detectedIoas.map(mapIOAToMitre) : []), ...detectIOAs(packets)]));
 
         const shown = packets.length;
         let statusMessage = shown >= total
@@ -1726,7 +1745,7 @@ const Dashboard: React.FC = () => {
       // DDoS Detection Rules with MITRE mapping
       if (currentRate > highRateThreshold) {
         detectedIOAs.push({
-          id: `${packet.timestamp}-${packet.sourceIp}-ddos-rate-${Date.now()}-${Math.random().toString(36).substr(2, 9)}`,
+          id: `${packet.timestamp}-${packet.sourceIp}-ddos-rate`,
           timestamp: packet.timestamp,
           sourceIp: packet.sourceIp,
           destinationIp: packet.destinationIp,
@@ -1766,7 +1785,7 @@ const Dashboard: React.FC = () => {
         }
 
         detectedIOAs.push({
-          id: `${packet.timestamp}-${packet.protocol}-ddos-protocol-${Date.now()}-${Math.random().toString(36).substr(2, 9)}`,
+          id: `${packet.timestamp}-${packet.protocol}-ddos-protocol`,
           timestamp: packet.timestamp,
           sourceIp: packet.sourceIp,
           destinationIp: packet.destinationIp,
@@ -1786,7 +1805,7 @@ const Dashboard: React.FC = () => {
       if (packet.destinationPort >= 0 && packet.destinationPort <= 1024 && 
           packet.protocol === 'TCP' && packet.flags.includes('S')) {
         detectedIOAs.push({
-          id: `${packet.timestamp}-${packet.sourceIp}-scan-${Date.now()}-${Math.random().toString(36).substr(2, 9)}`,
+          id: `${packet.timestamp}-${packet.sourceIp}-scan`,
           timestamp: packet.timestamp,
           sourceIp: packet.sourceIp,
           destinationIp: packet.destinationIp,
@@ -1804,7 +1823,7 @@ const Dashboard: React.FC = () => {
       if (packet.packetLength > 10000 && 
           (packet.destinationPort === 80 || packet.destinationPort === 443)) {
         detectedIOAs.push({
-          id: `${packet.timestamp}-${packet.sourceIp}-exfil-${Date.now()}-${Math.random().toString(36).substr(2, 9)}`,
+          id: `${packet.timestamp}-${packet.sourceIp}-exfil`,
           timestamp: packet.timestamp,
           sourceIp: packet.sourceIp,
           destinationIp: packet.destinationIp,
@@ -1824,7 +1843,7 @@ const Dashboard: React.FC = () => {
            packet.payloadInfo.includes('|') || 
            packet.payloadInfo.includes('&&'))) {
         detectedIOAs.push({
-          id: `${packet.timestamp}-${packet.sourceIp}-cmd-inj-${Date.now()}-${Math.random().toString(36).substr(2, 9)}`,
+          id: `${packet.timestamp}-${packet.sourceIp}-cmd-inj`,
           timestamp: packet.timestamp,
           sourceIp: packet.sourceIp,
           destinationIp: packet.destinationIp,
@@ -1845,7 +1864,7 @@ const Dashboard: React.FC = () => {
            packet.payloadInfo.toLowerCase().includes('update') || 
            packet.payloadInfo.toLowerCase().includes('delete'))) {
         detectedIOAs.push({
-          id: `${packet.timestamp}-${packet.sourceIp}-sql-inj-${Date.now()}-${Math.random().toString(36).substr(2, 9)}`,
+          id: `${packet.timestamp}-${packet.sourceIp}-sql-inj`,
           timestamp: packet.timestamp,
           sourceIp: packet.sourceIp,
           destinationIp: packet.destinationIp,
@@ -1865,7 +1884,7 @@ const Dashboard: React.FC = () => {
            packet.payloadInfo.includes('javascript:') || 
            packet.payloadInfo.includes('onerror='))) {
         detectedIOAs.push({
-          id: `${packet.timestamp}-${packet.sourceIp}-xss-${Date.now()}-${Math.random().toString(36).substr(2, 9)}`,
+          id: `${packet.timestamp}-${packet.sourceIp}-xss`,
           timestamp: packet.timestamp,
           sourceIp: packet.sourceIp,
           destinationIp: packet.destinationIp,
@@ -1884,7 +1903,7 @@ const Dashboard: React.FC = () => {
           currentCount > 10) {
         const service = packet.destinationPort === 22 ? 'SSH' : 'RDP';
         detectedIOAs.push({
-          id: `${packet.timestamp}-${packet.sourceIp}-${service.toLowerCase()}-brute-${Date.now()}-${Math.random().toString(36).substr(2, 9)}`,
+          id: `${packet.timestamp}-${packet.sourceIp}-${service.toLowerCase()}-brute`,
           timestamp: packet.timestamp,
           sourceIp: packet.sourceIp,
           destinationIp: packet.destinationIp,
@@ -1901,7 +1920,7 @@ const Dashboard: React.FC = () => {
       // ARP Spoofing Detection
       if (packet.protocol === 'ARP' && packet.sourceIp !== packet.destinationIp) {
         detectedIOAs.push({
-          id: `${packet.timestamp}-${packet.sourceIp}-arp-${Date.now()}-${Math.random().toString(36).substr(2, 9)}`,
+          id: `${packet.timestamp}-${packet.sourceIp}-arp`,
           timestamp: packet.timestamp,
           sourceIp: packet.sourceIp,
           destinationIp: packet.destinationIp,
@@ -1920,7 +1939,7 @@ const Dashboard: React.FC = () => {
           packet.destinationPort === 53 && 
           packet.packetLength > 1000) {
         detectedIOAs.push({
-          id: `${packet.timestamp}-${packet.sourceIp}-dns-tunnel-${Date.now()}-${Math.random().toString(36).substr(2, 9)}`,
+          id: `${packet.timestamp}-${packet.sourceIp}-dns-tunnel`,
           timestamp: packet.timestamp,
           sourceIp: packet.sourceIp,
           destinationIp: packet.destinationIp,
@@ -1937,7 +1956,7 @@ const Dashboard: React.FC = () => {
       // Unusual Level Communication Detection
       if (packet.sourceLevel === 'Level 0' && packet.destinationLevel === 'Level 4') {
         detectedIOAs.push({
-          id: `${packet.timestamp}-${packet.sourceIp}-level-${Date.now()}-${Math.random().toString(36).substr(2, 9)}`,
+          id: `${packet.timestamp}-${packet.sourceIp}-level`,
           timestamp: packet.timestamp,
           sourceIp: packet.sourceIp,
           destinationIp: packet.destinationIp,
@@ -1952,24 +1971,20 @@ const Dashboard: React.FC = () => {
       }
     });
 
-    setIOAs(prev => [...detectedIOAs, ...prev].slice(0, 100)); // Keep last 100 IOAs
+    // Pure: return this capture's indicators. The caller owns `ioas` and resets
+    // it per upload, so this no longer merges into prior state (which used to
+    // let a previous capture's + live-stream indicators pile up here).
+    return detectedIOAs.slice(0, 200);
   }, []);
 
 
 
-  // Add useEffect to detect IOAs when packets change
-  useEffect(() => {
-    if (packetInfos.length > 0) {
-      detectIOAs(packetInfos);
-    }
-  }, [packetInfos, detectIOAs]);
-
-  // Add useEffect to detect IOAs for live packets
-  useEffect(() => {
-    if (livePackets.length > 0) {
-      detectIOAs(livePackets);
-    }
-  }, [livePackets, detectIOAs]);
+  // Indicators of Attack are now owned by the upload lifecycle: each upload
+  // computes this capture's raw-packet heuristics via detectIOAs() and combines
+  // them with the capture's scoped DPI-engine anomalies in ONE setIOAs() call,
+  // resetting the list per upload. The old effects that merged detectIOAs output
+  // (and the live packet stream) into `ioas` on every change are gone - that was
+  // what let a previous capture's indicators + live noise accumulate here.
 
   // Add useEffect to sync IOAs with localStorage
   useEffect(() => {
