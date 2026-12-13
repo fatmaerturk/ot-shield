@@ -235,9 +235,10 @@ const ExecutiveDashboard: React.FC = () => {
     // Crown jewels (CRITICAL/HIGH) come as a server-side count now; the ones under
     // active attacker interest are the high-risk assets that are also crown jewels.
     const crownCount = overview?.crownJewels ?? 0;
-    const crownAtRisk = highRiskAssets.filter(
-      (a) => a.criticalityLevel === 'CRITICAL' || a.criticalityLevel === 'HIGH'
-    ).length;
+    // Real attacker interest (crown jewels targeted by a detected anomaly),
+    // not the old static risk-score proxy - so the posture score moves with
+    // actual threat activity and matches the Crown Jewels at Risk card.
+    const crownAtRisk = overview?.crownJewelsAtRisk ?? 0;
     const crownJewelSafety = crownCount > 0
       ? Math.max(0, (1 - crownAtRisk / crownCount) * 100)
       : 100; // no crown jewels under active attacker interest
@@ -248,7 +249,7 @@ const ExecutiveDashboard: React.FC = () => {
 
     const score = Math.round(0.5 * crownJewelSafety + 0.3 * (100 - criticalRatio) + 0.2 * coverage);
     return Math.max(0, Math.min(100, score || 0));
-  }, [alertStats, overview, highRiskAssets]);
+  }, [alertStats, overview]);
 
   // Residual risk (0-10, higher = worse): the inverse of the security posture,
   // nudged up by open critical / high incidents that still need action - so the
@@ -276,6 +277,12 @@ const ExecutiveDashboard: React.FC = () => {
   // nearly every crown jewel by construction (CRITICAL/HIGH => high static score
   // => "at risk"), so the figure was a tautology, not a threat signal.
   const criticalAssetsAtRisk = overview?.crownJewelsAtRisk ?? 0;
+  // Containment = share of crown jewels that detected attacker activity did NOT
+  // reach, a real figure from the same signal - not an unconditional 100%. When
+  // some crown jewels are targeted it honestly drops below 100%.
+  const containmentRate = totalCrownJewels > 0
+    ? Math.round((1 - criticalAssetsAtRisk / totalCrownJewels) * 100)
+    : null;
 
   // Confirmed incidents (last 24h proxy from recentAttacks24h, fallback to alert critical+high)
   const confirmedIncidents = useMemo(() => {
@@ -750,13 +757,13 @@ const ExecutiveDashboard: React.FC = () => {
               // working deception. Reframed as containment: every observed attack
               // landed on a decoy rather than a real asset.
               label: 'Containment Rate',
-              value: (honeypotStats?.totalAttacks ?? 0) > 0 ? '100%' : '-',
-              hint: (honeypotStats?.totalAttacks ?? 0) > 0
-                ? `${(honeypotStats?.totalAttacks ?? 0).toLocaleString()} attacks absorbed at the decoy layer`
-                : 'No attack data yet',
+              value: containmentRate !== null ? `${containmentRate}%` : '-',
+              hint: containmentRate !== null
+                ? `${totalCrownJewels - criticalAssetsAtRisk} of ${totalCrownJewels} crown jewels clear of detected attacker activity (30d)`
+                : 'No crown jewel assets defined',
               icon: <Icon.Shield className="w-5 h-5" />,
               color: 'pink',
-              progress: (honeypotStats?.totalAttacks ?? 0) > 0 ? 100 : 0,
+              progress: containmentRate ?? 0,
             },
           ].map((kpi, i) => {
             const gradient: Record<string, string> = {
@@ -1206,13 +1213,15 @@ const ExecutiveDashboard: React.FC = () => {
                     body: `${fmtNum(honeypotStats?.uniqueIPs, '0')} unique attacker IPs across ${fmtNum(honeypotStats?.uniqueSessions, '0')} sessions, all contained at the honeypot layer.`,
                   },
                   {
-                    // Was "Blocked at Edge" (always 0 - the platform absorbs,
-                    // it does not block). Reframed to deception containment.
-                    stat: (honeypotStats?.totalAttacks ?? 0) > 0 ? '100%' : '-',
-                    head: 'Contained at Decoy Layer',
-                    body: (honeypotStats?.totalAttacks ?? 0) > 0
-                      ? 'Every observed attack was absorbed on the decoy fabric, away from production systems.'
-                      : 'No traffic recorded yet.',
+                    // Was "Blocked at Edge" (always 0 - the platform absorbs, it
+                    // does not block), then a hardcoded 100%. Now a real figure:
+                    // the share of crown jewels NOT reached by detected attacker
+                    // activity in the window.
+                    stat: containmentRate !== null ? `${containmentRate}%` : '-',
+                    head: 'Crown Jewels Kept Clear',
+                    body: containmentRate !== null
+                      ? `${criticalAssetsAtRisk} of ${totalCrownJewels} crown jewels saw detected attacker activity in the last 30 days.`
+                      : 'No crown jewel assets defined.',
                   },
                   {
                     stat: fmtNum(alertStats?.resolvedAlerts, '0'),
