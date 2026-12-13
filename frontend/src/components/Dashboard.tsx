@@ -236,6 +236,17 @@ const ENTERPRISE_TO_ICS: Record<string, string> = {
   T1210: 'T0886',      // Remote-service exploit / L0-L4 comm -> Remote Services
 };
 
+// Industrial protocols. The IT/web payload-string signatures (SQL/command/XSS
+// injection) are meaningless on these binary PDUs and only produce false
+// positives, so they are skipped for OT traffic - the backend DPI engine is
+// what inspects industrial payloads.
+const OT_PROTOCOLS = new Set([
+  'MODBUS', 'MODBUS/TCP', 'S7', 'S7COMM', 'IEC104', 'IEC-104', 'DNP3',
+  'OPCUA', 'OPC-UA', 'ENIP', 'ETHERNETIP', 'ETHERNET/IP', 'PROFINET',
+  'BACNET', 'MMS', 'IEC61850-MMS', 'GOOSE', 'CIP',
+]);
+const isOtProtocol = (proto: string): boolean => OT_PROTOCOLS.has((proto || '').toUpperCase());
+
 // First, let's define the correct type for activeTab
 type TabType = 'analysis' | 'live' | 'ioa' | 'mitre' | 'dpi'; // 'dpi' tab added for Phase 3
 
@@ -1743,6 +1754,10 @@ const Dashboard: React.FC = () => {
     // source during the loop and a scan is flagged only above this threshold.
     const portScanMinDistinctPorts = 20;
     const portScanSample = new Map<string, PacketInfo>(); // representative pkt per src
+    // Brute force is MANY connection attempts (SYN) to an auth port from one
+    // source, not a single busy session. Accumulate and flag above a threshold.
+    const bruteForceMinAttempts = 20;
+    const bruteAttempts = new Map<string, { count: number; sample: PacketInfo; service: string }>();
     const sourceIPCounts = new Map<string, number>();
     const destinationIPCounts = new Map<string, number>();
     let hasActualAttacks = false;
@@ -1757,13 +1772,16 @@ const Dashboard: React.FC = () => {
       recentPackets.set(sourceKey, currentCount + 1);
 
       // Update packet rates for DDoS detection
-      const currentTime = new Date(packet.timestamp).getTime();
-      const rateKey = `${packet.sourceIp}-${currentTime}`;
+      // Bucket by whole SECOND (not millisecond) so the 100/s and 50/s
+      // thresholds actually mean per-second and the "per second" evidence is
+      // honest; the old ms key made each timestamp its own bucket.
+      const currentSecond = Math.floor(new Date(packet.timestamp).getTime() / 1000);
+      const rateKey = `${packet.sourceIp}-${currentSecond}`;
       const currentRate = packetRates.get(rateKey) || 0;
       packetRates.set(rateKey, currentRate + 1);
 
       // Update protocol rates
-      const protocolKey = `${packet.protocol}-${currentTime}`;
+      const protocolKey = `${packet.protocol}-${currentSecond}`;
       const currentProtocolRate = protocolRates.get(protocolKey) || 0;
       protocolRates.set(protocolKey, currentProtocolRate + 1);
 
@@ -1856,9 +1874,9 @@ const Dashboard: React.FC = () => {
       }
 
       // Command Injection Detection
-      if (packet.payloadInfo && 
-          (packet.payloadInfo.includes(';') || 
-           packet.payloadInfo.includes('|') || 
+      if (!isOtProtocol(packet.protocol) && packet.payloadInfo &&
+          (packet.payloadInfo.includes(';') ||
+           packet.payloadInfo.includes('|') ||
            packet.payloadInfo.includes('&&'))) {
         detectedIOAs.push({
           id: `${packet.timestamp}-${packet.sourceIp}-cmd-inj`,
@@ -1876,10 +1894,10 @@ const Dashboard: React.FC = () => {
       }
 
       // SQL Injection Detection
-      if (packet.payloadInfo && 
-          (packet.payloadInfo.toLowerCase().includes('select') || 
-           packet.payloadInfo.toLowerCase().includes('insert') || 
-           packet.payloadInfo.toLowerCase().includes('update') || 
+      if (!isOtProtocol(packet.protocol) && packet.payloadInfo &&
+          (packet.payloadInfo.toLowerCase().includes('select') ||
+           packet.payloadInfo.toLowerCase().includes('insert') ||
+           packet.payloadInfo.toLowerCase().includes('update') ||
            packet.payloadInfo.toLowerCase().includes('delete'))) {
         detectedIOAs.push({
           id: `${packet.timestamp}-${packet.sourceIp}-sql-inj`,
@@ -1897,9 +1915,9 @@ const Dashboard: React.FC = () => {
       }
 
       // XSS Attack Detection
-      if (packet.payloadInfo && 
-          (packet.payloadInfo.includes('<script>') || 
-           packet.payloadInfo.includes('javascript:') || 
+      if (!isOtProtocol(packet.protocol) && packet.payloadInfo &&
+          (packet.payloadInfo.includes('<script>') ||
+           packet.payloadInfo.includes('javascript:') ||
            packet.payloadInfo.includes('onerror='))) {
         detectedIOAs.push({
           id: `${packet.timestamp}-${packet.sourceIp}-xss`,
@@ -1916,41 +1934,23 @@ const Dashboard: React.FC = () => {
         });
       }
 
-      // Brute Force Detection
-      if ((packet.destinationPort === 22 || packet.destinationPort === 3389) && 
-          currentCount > 10) {
+      // Brute Force Detection - accumulate SYN connection attempts to the auth
+      // ports per source. A normal SSH/RDP session is ONE connection carrying
+      // many packets, so the old "> 10 packets" rule flagged every session.
+      // Count distinct connection attempts (SYN) and emit after the loop.
+      if ((packet.destinationPort === 22 || packet.destinationPort === 3389) &&
+          packet.protocol === 'TCP' && packet.flags.includes('S')) {
         const service = packet.destinationPort === 22 ? 'SSH' : 'RDP';
-        detectedIOAs.push({
-          id: `${packet.timestamp}-${packet.sourceIp}-${service.toLowerCase()}-brute`,
-          timestamp: packet.timestamp,
-          sourceIp: packet.sourceIp,
-          destinationIp: packet.destinationIp,
-          type: `Potential ${service} Brute Force`,
-          severity: 'high',
-          description: `Multiple ${service} connection attempts detected`,
-          evidence: `Over 10 ${service} connection attempts from ${packet.sourceIp}`,
-          mitreTactic: 'Credential Access',
-          mitreTechnique: 'Brute Force',
-          mitreId: 'T1110'
-        });
+        const key = `${packet.sourceIp}-${service}`;
+        const rec = bruteAttempts.get(key);
+        if (rec) { rec.count++; rec.sample = packet; }
+        else bruteAttempts.set(key, { count: 1, sample: packet, service });
       }
 
-      // ARP Spoofing Detection
-      if (packet.protocol === 'ARP' && packet.sourceIp !== packet.destinationIp) {
-        detectedIOAs.push({
-          id: `${packet.timestamp}-${packet.sourceIp}-arp`,
-          timestamp: packet.timestamp,
-          sourceIp: packet.sourceIp,
-          destinationIp: packet.destinationIp,
-          type: 'Potential ARP Spoofing',
-          severity: 'high',
-          description: 'Suspicious ARP traffic detected',
-          evidence: `ARP packet from ${packet.sourceIp} to ${packet.destinationIp}`,
-          mitreTactic: 'Lateral Movement',
-          mitreTechnique: 'Exploitation of Remote Services',
-          mitreId: 'T1210'
-        });
-      }
+      // ARP Spoofing: intentionally NOT detected here. Real detection needs an
+      // IP<->MAC binding conflict, and PacketInfo carries no MAC address, so the
+      // old "any ARP packet with src != dst" rule fired on every normal ARP
+      // request/reply - a pure false positive. Left to the backend engine.
 
       // DNS Tunneling Detection
       if (packet.protocol === 'UDP' && 
@@ -2009,6 +2009,26 @@ const Dashboard: React.FC = () => {
         mitreTactic: 'Discovery',
         mitreTechnique: 'Network Service Scanning',
         mitreId: 'T1046'
+      });
+    });
+
+    // Emit ONE brute-force indicator per source that made many connection
+    // attempts to an auth port (see bruteForceMinAttempts). A single normal
+    // SSH/RDP session is one connection and never reaches the threshold.
+    bruteAttempts.forEach((rec) => {
+      if (rec.count < bruteForceMinAttempts) return;
+      detectedIOAs.push({
+        id: `${rec.sample.sourceIp}-${rec.service.toLowerCase()}-brute`,
+        timestamp: rec.sample.timestamp,
+        sourceIp: rec.sample.sourceIp,
+        destinationIp: rec.sample.destinationIp,
+        type: `Potential ${rec.service} Brute Force`,
+        severity: 'high',
+        description: `Many ${rec.service} connection attempts detected`,
+        evidence: `${rec.count} ${rec.service} connection attempts (SYN) from ${rec.sample.sourceIp}`,
+        mitreTactic: 'Credential Access',
+        mitreTechnique: 'Brute Force',
+        mitreId: 'T1110'
       });
     });
 
