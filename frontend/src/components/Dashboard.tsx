@@ -1719,38 +1719,11 @@ const Dashboard: React.FC = () => {
     }
   }, [livePackets, networkFilter, networkView, networkLayout, liveNetwork]);
 
-  const protocolData = useMemo(() => {
-    const counts: Record<string, number> = {};
-    safePacketInfos.forEach(p => counts[p.protocol] = (counts[p.protocol] || 0) + 1);
-    const labels = Object.keys(counts);
-    return { labels, datasets: [{ data: labels.map(l => counts[l]), backgroundColor: labels.map(l => getProtocolColor(l)), }] };
-  }, [safePacketInfos]);
-
-  const ipData = useMemo(() => {
-    const counts: Record<string, number> = {};
-    safePacketInfos.forEach(p => {
-      counts[p.sourceIp] = (counts[p.sourceIp] || 0) + 1;
-      counts[p.destinationIp] = (counts[p.destinationIp] || 0) + 1;
-    });
-    const entries = Object.entries(counts).sort((a,b) => b[1]-a[1]).slice(0,5);
-    const labels = entries.map(e => e[0]);
-    const data = entries.map(e => e[1]);
-    return { labels, datasets: [{ label: 'Packets', data, backgroundColor: '#4F46E5' }] };
-  }, [safePacketInfos]);
-
-  const portData = useMemo(() => {
-    const counts: Record<number, number> = {};
-    safePacketInfos.forEach(p => {
-      counts[p.sourcePort] = (counts[p.sourcePort] || 0) + 1;
-      counts[p.destinationPort] = (counts[p.destinationPort] || 0) + 1;
-    });
-    const entries = Object.entries(counts).sort((a,b) => b[1]-a[1]).slice(0,5);
-    const labels = entries.map(e => e[0]);
-    const data = entries.map(e => e[1]);
-    return { labels, datasets: [{ label: 'Packets', data, backgroundColor: '#10B981' }] };
-  }, [safePacketInfos]);
-
   const packetCount = safePacketInfos.length;
+  // True when the capture is larger than the backend preview sample
+  // (SAMPLE_MAX = 5,000), so the distribution cards below reflect only the
+  // first N packets, not the whole capture. Used to show an honest note.
+  const isSampledPreview = totalPacketCount != null && totalPacketCount > safePacketInfos.length;
 
   // Add IOA detection logic
   const detectIOAs = useCallback((packets: PacketInfo[]) => {
@@ -2164,19 +2137,22 @@ const Dashboard: React.FC = () => {
     },
   };
 
+  // Cycle the six house tones so a capture with more than six protocols never
+  // leaves a slice uncoloured (Chart.js does not wrap a short colour array).
+  const pieColors = [
+    chartPalette.violet,
+    chartPalette.fuchsia,
+    chartPalette.pink,
+    chartPalette.rose,
+    chartPalette.amber,
+    chartPalette.emerald,
+  ];
   const protocolChartData = {
     labels: Object.keys(protocolCounts),
     datasets: [
       {
         data: Object.values(protocolCounts),
-        backgroundColor: [
-          chartPalette.violet,
-          chartPalette.fuchsia,
-          chartPalette.pink,
-          chartPalette.rose,
-          chartPalette.amber,
-          chartPalette.emerald,
-        ],
+        backgroundColor: Object.keys(protocolCounts).map((_, i) => pieColors[i % pieColors.length]),
         borderColor: '#FFFFFF',
         borderWidth: 2,
         hoverOffset: 8,
@@ -2402,6 +2378,18 @@ const Dashboard: React.FC = () => {
           Open Live Ingestion
         </button>
       </div>
+
+      {/* Honest preview-sample note: these distribution cards are computed from
+          the first N packets (backend SAMPLE_MAX), so on a capture larger than
+          the sample they are NOT the full-capture figures. */}
+      {isSampledPreview && (
+        <div className="rounded-xl bg-amber-500/10 ring-1 ring-amber-500/30 px-4 py-2.5 text-xs text-amber-200">
+          The distribution and attribute cards (unique IPs, Purdue flow, protocol mix, top talkers, top ports)
+          reflect the first <span className="font-semibold">{safePacketInfos.length.toLocaleString()}</span> packets
+          of this <span className="font-semibold">{totalPacketCount?.toLocaleString()}</span>-packet capture - a
+          preview sample. Total Packets and the DPI tab cover the full capture.
+        </div>
+      )}
 
       {/* --- 1a) KPI Grafları + Purdue Flow Ribbon --- */}
       <div className="grid grid-cols-1 lg:grid-cols-4 gap-4">
