@@ -629,7 +629,7 @@ const ExecutiveDashboard: React.FC = () => {
                     </defs>
                   </svg>
                   <div className="absolute inset-0 flex flex-col items-center justify-center">
-                    <span className="text-[10px] uppercase tracking-widest text-violet-200/80">Posture</span>
+                    <span className="text-[10px] uppercase tracking-widest text-violet-200/80">Posture · now</span>
                     <span className="text-4xl font-bold">{lv(postureScore, 'w-14')}</span>
                     <span className="text-xs text-emerald-300 font-semibold mt-1">
                       {residualRiskLevel}
@@ -651,6 +651,9 @@ const ExecutiveDashboard: React.FC = () => {
                       {range}
                     </button>
                   ))}
+                </div>
+                <div className="text-[10px] text-violet-200/70 text-center max-w-[12rem] leading-snug">
+                  Range applies to attack-volume metrics. Posture &amp; residual risk reflect the current estate state.
                 </div>
                 <div className="flex items-center gap-2 text-xs text-violet-200/80">
                   <span className="relative flex h-2 w-2">
