@@ -116,6 +116,16 @@ export interface SpringPage<T> {
   last: boolean;
 }
 
+/** Compact estate aggregate for the Executive Overview - avoids pulling the
+ *  whole inventory just to count it. All figures are real server-side COUNTs. */
+export interface AssetOverview {
+  total: number;
+  monitored: number;
+  crownJewels: number;                 // CRITICAL + HIGH criticality
+  byPurdueLevel: Record<string, number>; // enum-name keyed (LEVEL_0..)
+  topRisk: AssetDTO[];                 // top 5 by stored risk (register fallback)
+}
+
 export interface AssetSearchParams {
   page?: number;
   size?: number;
@@ -219,6 +229,12 @@ export const assetService = {
   highRisk: async (): Promise<AssetDTO[]> => {
     const res = await api.get<AssetDTO[]>('/api/assets/high-risk');
     return Array.isArray(res.data) ? res.data : [];
+  },
+
+  /** Compact estate aggregate for the Executive Overview. */
+  overview: async (): Promise<AssetOverview> => {
+    const res = await api.get<AssetOverview>('/api/assets/stats/overview');
+    return res.data;
   },
 
   online: async (): Promise<AssetDTO[]> => {

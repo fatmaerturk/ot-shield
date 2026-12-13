@@ -712,6 +712,50 @@ public class AssetService {
     }
 
     /**
+     * Compact aggregate for the Executive Overview, so that page no longer has to
+     * download the whole asset inventory (~500 DTOs) every 60s just to count it.
+     * Every figure is a real COUNT/GROUP BY over stored fields (criticality,
+     * Purdue level, monitoring status are not threat-weighted, so the counts match
+     * exactly what the client used to compute from the full list):
+     * <ul>
+     *   <li>total / monitored - estate size and monitoring coverage</li>
+     *   <li>crownJewels - CRITICAL + HIGH criticality count</li>
+     *   <li>byPurdueLevel - enum-name keyed (LEVEL_0..LEVEL_4), as the UI expects</li>
+     *   <li>topRisk - top 5 assets by stored risk, for the register fallback</li>
+     * </ul>
+     */
+    @Transactional(readOnly = true)
+    public Map<String, Object> getExecutiveOverview() {
+        Map<String, Object> out = new HashMap<>();
+        out.put("total", assetRepository.count());
+        out.put("monitored", assetRepository.countByMonitoringStatusIn(
+                List.of(Asset.MonitoringStatus.MONITORED, Asset.MonitoringStatus.PARTIALLY_MONITORED)));
+
+        Map<String, Long> byLevel = new HashMap<>();
+        for (Object[] row : assetRepository.countByPurdueLevel()) {
+            if (row == null || row.length < 2 || row[0] == null || row[1] == null) continue;
+            byLevel.put(((Asset.PurdueLevel) row[0]).name(), ((Number) row[1]).longValue());
+        }
+        out.put("byPurdueLevel", byLevel);
+
+        long crown = 0L;
+        for (Object[] row : assetRepository.countByCriticalityLevel()) {
+            if (row == null || row.length < 2 || row[0] == null || row[1] == null) continue;
+            Asset.CriticalityLevel c = (Asset.CriticalityLevel) row[0];
+            if (c == Asset.CriticalityLevel.CRITICAL || c == Asset.CriticalityLevel.HIGH) {
+                crown += ((Number) row[1]).longValue();
+            }
+        }
+        out.put("crownJewels", crown);
+
+        List<AssetDTO> topRisk = assetRepository.findTopByRiskScore(PageRequest.of(0, 5))
+                .stream().map(assetMapper::toDto).collect(Collectors.toList());
+        out.put("topRisk", topRisk);
+
+        return out;
+    }
+
+    /**
      * Get asset counts
      */
     @Transactional(readOnly = true)

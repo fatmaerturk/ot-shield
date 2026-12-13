@@ -184,6 +184,19 @@ public interface AssetRepository extends JpaRepository<Asset, String> {
     List<Object[]> countByCriticalityLevel();
 
     /**
+     * Count assets whose monitoring status is one of the given values (e.g.
+     * MONITORED + PARTIALLY_MONITORED for "coverage"). Single COUNT query.
+     */
+    long countByMonitoringStatusIn(Collection<Asset.MonitoringStatus> statuses);
+
+    /**
+     * Highest-risk assets by stored risk score, nulls last. Used for the
+     * executive risk register fallback without pulling the whole inventory.
+     */
+    @Query("SELECT a FROM Asset a ORDER BY a.riskScore DESC NULLS LAST")
+    List<Asset> findTopByRiskScore(Pageable pageable);
+
+    /**
      * Find assets with pagination and search
      */
     @Query("SELECT a FROM Asset a WHERE " +

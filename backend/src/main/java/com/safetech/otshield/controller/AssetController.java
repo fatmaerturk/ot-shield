@@ -180,6 +180,15 @@ public class AssetController {
         return ResponseEntity.ok(counts);
     }
 
+    /** Compact aggregate for the Executive Overview (total / monitored / crown
+     *  jewels / Purdue distribution / top-risk register) so that page no longer
+     *  downloads the whole asset inventory every 60s. */
+    @GetMapping("/stats/overview")
+    public ResponseEntity<Map<String, Object>> getExecutiveOverview() {
+        log.debug("Fetching executive asset overview");
+        return ResponseEntity.ok(assetService.getExecutiveOverview());
+    }
+
     @GetMapping("/stats/by-type")
     public ResponseEntity<Map<String, Long>> getAssetCountsByType() {
         log.debug("Fetching asset counts by type");

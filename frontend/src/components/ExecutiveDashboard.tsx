@@ -18,7 +18,7 @@ import {
 import honeypotService, { HoneypotStats, TtpAnalysis, HoneypotLog } from '../services/honeypotService';
 import { alertService } from '../services/alertService';
 import { AlertStatistics, Alert as BackendAlert } from '../types/alert';
-import assetService, { AssetDTO } from '../services/assetService';
+import assetService, { AssetDTO, AssetOverview } from '../services/assetService';
 import api from '../services/api';
 import { iec62443Service } from '../services/iec62443Service';
 
@@ -160,20 +160,6 @@ const relativeTime = (iso?: string): string => {
   return `${Math.floor(diff / 86_400_000)}d ago`;
 };
 
-const lastNDays = (n: number): string[] => {
-  const days = ['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat'];
-  const out: string[] = [];
-  const today = new Date();
-  for (let i = n - 1; i >= 0; i--) {
-    const d = new Date(today);
-    d.setDate(today.getDate() - i);
-    out.push(days[d.getDay()]);
-  }
-  return out;
-};
-
-const todayKeyDayLabel = (label: string): string => label;
-
 const ExecutiveDashboard: React.FC = () => {
   const [timeRange, setTimeRange] = useState<'24h' | '7d' | '30d'>('7d');
   const rangeLabel = timeRange === '24h' ? 'last 24h' : timeRange === '7d' ? 'last 7 days' : 'last 30 days';
@@ -182,7 +168,9 @@ const ExecutiveDashboard: React.FC = () => {
   const [honeypotStats, setHoneypotStats] = useState<HoneypotStats | null>(null);
   const [alertStats, setAlertStats] = useState<AlertStatistics | null>(null);
   const [recentAlerts, setRecentAlerts] = useState<BackendAlert[]>([]);
-  const [assets, setAssets] = useState<AssetDTO[]>([]);
+  // Compact estate aggregate (counts + top-risk register) instead of the whole
+  // ~500-asset inventory the page used to pull every 60s just to count it.
+  const [overview, setOverview] = useState<AssetOverview | null>(null);
   const [highRiskAssets, setHighRiskAssets] = useState<AssetDTO[]>([]);
   const [ttp, setTtp] = useState<TtpAnalysis | null>(null);
   const [recentLogs, setRecentLogs] = useState<HoneypotLog[]>([]);
@@ -211,16 +199,16 @@ const ExecutiveDashboard: React.FC = () => {
       honeypotService.getStatsSummary(rangeDays),
       alertService.getAlertStatistics(),
       alertService.getRecentAlerts(),
-      assetService.listAll(500),
+      assetService.overview(),
       assetService.highRisk(),
       honeypotService.getTtpMitre(),
       honeypotService.getRecentLogs(20),
     ]);
-    const [hpRes, asRes, raRes, allAssetsRes, hraRes, ttpRes, logsRes] = tasks;
+    const [hpRes, asRes, raRes, overviewRes, hraRes, ttpRes, logsRes] = tasks;
     if (hpRes.status === 'fulfilled') setHoneypotStats(hpRes.value);
     if (asRes.status === 'fulfilled') setAlertStats(asRes.value);
     if (raRes.status === 'fulfilled') setRecentAlerts(Array.isArray(raRes.value) ? raRes.value : []);
-    if (allAssetsRes.status === 'fulfilled') setAssets(allAssetsRes.value);
+    if (overviewRes.status === 'fulfilled') setOverview(overviewRes.value);
     if (hraRes.status === 'fulfilled') setHighRiskAssets(hraRes.value);
     if (ttpRes.status === 'fulfilled') setTtp(ttpRes.value);
     if (logsRes.status === 'fulfilled') setRecentLogs(logsRes.value);
@@ -256,19 +244,23 @@ const ExecutiveDashboard: React.FC = () => {
     const totalAlerts = alertStats?.totalAlerts ?? 0;
     const criticalRatio = totalAlerts > 0 ? (critical / totalAlerts) * 100 : 0;
 
-    const crownJewels = assets.filter((a) => a.criticalityLevel === 'CRITICAL' || a.criticalityLevel === 'HIGH');
-    const highRiskIds = new Set(highRiskAssets.map((a) => a.id));
-    const crownAtRisk = crownJewels.filter((a) => highRiskIds.has(a.id)).length;
-    const crownJewelSafety = crownJewels.length > 0
-      ? Math.max(0, (1 - crownAtRisk / crownJewels.length) * 100)
+    // Crown jewels (CRITICAL/HIGH) come as a server-side count now; the ones under
+    // active attacker interest are the high-risk assets that are also crown jewels.
+    const crownCount = overview?.crownJewels ?? 0;
+    const crownAtRisk = highRiskAssets.filter(
+      (a) => a.criticalityLevel === 'CRITICAL' || a.criticalityLevel === 'HIGH'
+    ).length;
+    const crownJewelSafety = crownCount > 0
+      ? Math.max(0, (1 - crownAtRisk / crownCount) * 100)
       : 100; // no crown jewels under active attacker interest
 
-    const monitored = assets.filter((a) => a.monitoringStatus === 'MONITORED' || a.monitoringStatus === 'PARTIALLY_MONITORED').length;
-    const coverage = assets.length > 0 ? (monitored / assets.length) * 100 : 100;
+    const total = overview?.total ?? 0;
+    const monitored = overview?.monitored ?? 0;
+    const coverage = total > 0 ? (monitored / total) * 100 : 100;
 
     const score = Math.round(0.5 * crownJewelSafety + 0.3 * (100 - criticalRatio) + 0.2 * coverage);
     return Math.max(0, Math.min(100, score || 0));
-  }, [alertStats, assets, highRiskAssets]);
+  }, [alertStats, overview, highRiskAssets]);
 
   // Residual risk (0-10, higher = worse): the inverse of the security posture,
   // nudged up by open critical / high incidents that still need action - so the
@@ -288,16 +280,15 @@ const ExecutiveDashboard: React.FC = () => {
     return 'HIGH';
   }, [residualRiskScore]);
 
-  // Crown jewels: high-criticality assets
-  const crownJewelAssets = useMemo<AssetDTO[]>(() => {
-    return assets.filter((a) => a.criticalityLevel === 'CRITICAL' || a.criticalityLevel === 'HIGH');
-  }, [assets]);
-
-  const totalCrownJewels = crownJewelAssets.length;
+  // Crown jewels: high-criticality assets (server-side count).
+  const totalCrownJewels = overview?.crownJewels ?? 0;
+  // Crown jewels under active attacker interest = high-risk assets that are
+  // themselves CRITICAL/HIGH (identical to the old crownJewels ∩ highRisk set).
   const criticalAssetsAtRisk = useMemo(() => {
-    const ids = new Set(highRiskAssets.map((a) => a.id));
-    return crownJewelAssets.filter((a) => ids.has(a.id)).length;
-  }, [crownJewelAssets, highRiskAssets]);
+    return highRiskAssets.filter(
+      (a) => a.criticalityLevel === 'CRITICAL' || a.criticalityLevel === 'HIGH'
+    ).length;
+  }, [highRiskAssets]);
 
   // Confirmed incidents (last 24h proxy from recentAttacks24h, fallback to alert critical+high)
   const confirmedIncidents = useMemo(() => {
@@ -321,18 +312,14 @@ const ExecutiveDashboard: React.FC = () => {
   // (Was "% monitored per level", but monitoring_status is never set on the
   // auto-discovered assets, so that chart was permanently 0% / empty.)
   const assetsByLevel = useMemo(() => {
-    const buckets: Record<string, number> = { LEVEL_0: 0, LEVEL_1: 0, LEVEL_2: 0, LEVEL_3: 0 };
-    assets.forEach((a) => {
-      const lvl = a.purdueLevel as string | undefined;
-      if (lvl && lvl in buckets) buckets[lvl]++;
-    });
+    const b = overview?.byPurdueLevel ?? {};
     return {
-      level0: buckets.LEVEL_0,
-      level1: buckets.LEVEL_1,
-      level2: buckets.LEVEL_2,
-      level3: buckets.LEVEL_3,
+      level0: b.LEVEL_0 ?? 0,
+      level1: b.LEVEL_1 ?? 0,
+      level2: b.LEVEL_2 ?? 0,
+      level3: b.LEVEL_3 ?? 0,
     };
-  }, [assets]);
+  }, [overview]);
 
   // Threat trend: last 7 days of real daily attack counts from the honeypot
   // dailySeries. Only the real total per day - no fabricated stage split.
@@ -382,11 +369,11 @@ const ExecutiveDashboard: React.FC = () => {
   // MEDIUM), fall back to the highest riskScore assets so the register still
   // reflects the real estate instead of rendering empty.
   const crownJewelsView = useMemo(() => {
+    // Prefer the flagged high-risk assets; when none exceed the threshold, fall
+    // back to the server-provided top-risk list (top 5 by stored risk score).
     const list = highRiskAssets.length > 0
       ? highRiskAssets
-      : crownJewelAssets.length > 0
-        ? crownJewelAssets
-        : [...assets].sort((a, b) => (b.riskScore ?? 0) - (a.riskScore ?? 0));
+      : (overview?.topRisk ?? []);
     return list.slice(0, 5).map((a) => ({
       asset: a.name ?? a.hostname ?? a.id,
       zone: a.purdueLevel ? a.purdueLevel.replace('LEVEL_', 'Level ') : 'Unknown',
@@ -394,7 +381,7 @@ const ExecutiveDashboard: React.FC = () => {
       trend: '·',
       detail: a.description || a.assetType || '',
     }));
-  }, [highRiskAssets, crownJewelAssets, assets]);
+  }, [highRiskAssets, overview]);
 
   // Compliance readiness. NIS2 and IEC 62443 come from their REAL posture
   // endpoints (/api/compliance/nis2|iec62443/posture). CAF and GDPR have no
@@ -518,17 +505,9 @@ const ExecutiveDashboard: React.FC = () => {
         beginAtZero: true,
         grid: { color: 'rgba(201,190,220,0.14)' },
         ticks: { color: '#9A8CB3' },
-        title: { display: true, text: 'Events volume', color: '#9A8CB3', font: { size: 11 } },
-      },
-      y1: {
-        beginAtZero: true,
-        position: 'right' as const,
-        grid: { display: false },
-        ticks: { color: '#ec4899' },
-        title: { display: true, text: 'Confirmed incidents', color: '#ec4899', font: { size: 11 } },
+        title: { display: true, text: 'Attacks per day', color: '#9A8CB3', font: { size: 11 } },
       },
       x: {
-        stacked: true,
         grid: { display: false },
         ticks: { color: '#9A8CB3' },
       },
@@ -556,12 +535,6 @@ const ExecutiveDashboard: React.FC = () => {
   const item = {
     hidden: { opacity: 0, y: 12 },
     visible: { opacity: 1, y: 0, transition: { duration: 0.35 } },
-  };
-
-  // Gauge placeholders while loading
-  const showLoadingValue = (val: any, suffix = '') => {
-    if (loading && (val === 0 || val === null || val === undefined)) return '-';
-    return `${val}${suffix}`;
   };
 
   // While the first fetch is still in flight, render a pulsing bar in a value
@@ -841,13 +814,7 @@ const ExecutiveDashboard: React.FC = () => {
               </div>
               <div className="flex items-center gap-3 text-xs">
                 <span className="flex items-center gap-1.5 text-slate-600">
-                  <span className="w-2.5 h-2.5 rounded-sm bg-slate-400/60" /> Noise
-                </span>
-                <span className="flex items-center gap-1.5 text-slate-600">
-                  <span className="w-2.5 h-2.5 rounded-sm bg-violet-500/70" /> Reviewed
-                </span>
-                <span className="flex items-center gap-1.5 text-slate-600">
-                  <span className="w-2.5 h-2.5 rounded-full bg-pink-500" /> Confirmed
+                  <span className="w-2.5 h-2.5 rounded-sm bg-violet-500/70" /> Attacks per day
                 </span>
               </div>
             </div>
@@ -1189,7 +1156,7 @@ const ExecutiveDashboard: React.FC = () => {
               icon: <Icon.Alert className="w-4 h-4" />,
             },
             {
-              value: fmtNum(assets.length, '0'),
+              value: fmtNum(overview?.total, '0'),
               label: 'OT assets tracked',
               icon: <Icon.Lock className="w-4 h-4" />,
             },
