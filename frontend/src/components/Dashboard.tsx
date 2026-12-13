@@ -216,6 +216,26 @@ const dedupeIoas = (list: IOA[]): IOA[] => {
   });
 };
 
+// The raw-packet heuristics in detectIOAs() label findings with Enterprise
+// ATT&CK ids (T1xxx), but the dashboard matrix is ATT&CK *for ICS* (T0xxx), so
+// those ids never lit a cell - an uploaded capture's techniques showed nothing.
+// Translate each raw heuristic to its closest ICS technique that actually exists
+// in the tracked matrix taxonomy (ThreatIntelService.getEmptyMatrix). Only clear
+// equivalents are mapped; engine-anomaly ids are already T0xxx and pass through
+// unchanged. This is a display cross-walk, not a new detection.
+const ENTERPRISE_TO_ICS: Record<string, string> = {
+  T1046: 'T0846',      // Port/network scan            -> Remote System Discovery
+  T1059: 'T0853',      // Command injection            -> Scripting
+  T1203: 'T0819',      // SQL injection                -> Exploit Public-Facing Application
+  T1190: 'T0819',      // XSS                          -> Exploit Public-Facing Application
+  T1110: 'T0859',      // Brute force                  -> Valid Accounts
+  T1071: 'T0869',      // DNS tunneling                -> Standard Application Layer Protocol
+  T1048: 'T0869',      // Exfil over alt protocol      -> Standard Application Layer Protocol
+  T1498: 'T0826',      // DDoS (high packet rate)      -> Loss of Availability
+  'T1498.001': 'T0826',// Protocol flood               -> Loss of Availability
+  T1210: 'T0886',      // Remote-service exploit / L0-L4 comm -> Remote Services
+};
+
 // First, let's define the correct type for activeTab
 type TabType = 'analysis' | 'live' | 'ioa' | 'mitre' | 'dpi'; // 'dpi' tab added for Phase 3
 
@@ -2208,9 +2228,15 @@ const Dashboard: React.FC = () => {
     ],
   };
 
-  // IOA'lardan MITRE ID'lerini çıkar
+  // IOA'lardan MITRE ID'lerini çıkar. Enterprise ids (raw heuristics) are
+  // cross-walked to their ICS equivalent so they actually light a matrix cell;
+  // engine-anomaly ids are already T0xxx and pass through unchanged.
   const detectedMitreIds = useMemo(() => {
-    return Array.from(new Set(ioas.map(ioa => ioa.mitreId).filter((id): id is string => !!id)));
+    const ids = ioas
+      .map(ioa => ioa.mitreId)
+      .filter((id): id is string => !!id)
+      .map(id => ENTERPRISE_TO_ICS[id.toUpperCase()] ?? ENTERPRISE_TO_ICS[id] ?? id.toUpperCase());
+    return Array.from(new Set(ids));
   }, [ioas]);
 
   // No full-page spinner: the only thing `loading` gated was the /api/users/me
