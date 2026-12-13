@@ -2270,7 +2270,7 @@ const Dashboard: React.FC = () => {
             className={`border-2 border-dashed rounded-xl p-6 text-center cursor-pointer transition-colors ${
               isDragActive
                 ? 'border-violet-400 bg-violet-500/15'
-                : 'border-violet-400/40 hover:border-violet-400 hover:bg-violet-500/10'
+                : 'border-violet-400/40 hover:border-violet-400 hover:bg-violet-500/100/10'
             }`}
           >
             <input {...getInputProps()} />
@@ -2479,7 +2479,7 @@ const Dashboard: React.FC = () => {
                 className={`inline-flex items-center gap-2 px-4 py-2 rounded-xl text-sm font-semibold transition ${
                   active
                     ? 'bg-gradient-to-r from-violet-600 to-violet-700 text-white shadow-sm'
-                    : 'text-slate-600 hover:bg-violet-50 hover:text-violet-700'
+                    : 'text-slate-600 hover:bg-violet-500/100/10 hover:text-violet-200'
                 }`}
               >
                 {tab.label}
@@ -2593,7 +2593,7 @@ const Dashboard: React.FC = () => {
                       </tr>
                     ) : (
                       uploadCurrentPackets.map((pkt, idx) => (
-                        <tr key={idx} className="hover:bg-violet-50/40 transition-colors">
+                        <tr key={idx} className="hover:bg-violet-500/10 transition-colors">
                           <td className="px-3 py-2 text-xs text-slate-500 font-mono">
                             {uploadPage * rowsPerPage + idx + 1}
                           </td>
@@ -2646,7 +2646,7 @@ const Dashboard: React.FC = () => {
                   <button
                     onClick={() => setUploadPage(0)}
                     disabled={uploadPage === 0}
-                    className="px-2 py-1 rounded-lg ring-1 ring-slate-200 text-slate-600 hover:bg-violet-50 hover:text-violet-700 disabled:opacity-40 disabled:cursor-not-allowed disabled:hover:bg-transparent"
+                    className="px-2 py-1 rounded-lg ring-1 ring-slate-200 text-slate-600 hover:bg-violet-500/10 hover:text-violet-200 disabled:opacity-40 disabled:cursor-not-allowed disabled:hover:bg-transparent"
                     title="First page"
                   >
                     «
@@ -2654,7 +2654,7 @@ const Dashboard: React.FC = () => {
                   <button
                     onClick={() => setUploadPage((p) => Math.max(p - 1, 0))}
                     disabled={uploadPage === 0}
-                    className="px-2.5 py-1 rounded-lg ring-1 ring-slate-200 text-slate-600 hover:bg-violet-50 hover:text-violet-700 disabled:opacity-40 disabled:cursor-not-allowed disabled:hover:bg-transparent"
+                    className="px-2.5 py-1 rounded-lg ring-1 ring-slate-200 text-slate-600 hover:bg-violet-500/10 hover:text-violet-200 disabled:opacity-40 disabled:cursor-not-allowed disabled:hover:bg-transparent"
                   >
                     Prev
                   </button>
@@ -2664,14 +2664,14 @@ const Dashboard: React.FC = () => {
                   <button
                     onClick={() => setUploadPage((p) => Math.min(p + 1, uploadTotalPages - 1))}
                     disabled={uploadPage + 1 >= uploadTotalPages}
-                    className="px-2.5 py-1 rounded-lg ring-1 ring-slate-200 text-slate-600 hover:bg-violet-50 hover:text-violet-700 disabled:opacity-40 disabled:cursor-not-allowed disabled:hover:bg-transparent"
+                    className="px-2.5 py-1 rounded-lg ring-1 ring-slate-200 text-slate-600 hover:bg-violet-500/10 hover:text-violet-200 disabled:opacity-40 disabled:cursor-not-allowed disabled:hover:bg-transparent"
                   >
                     Next
                   </button>
                   <button
                     onClick={() => setUploadPage(uploadTotalPages - 1)}
                     disabled={uploadPage + 1 >= uploadTotalPages}
-                    className="px-2 py-1 rounded-lg ring-1 ring-slate-200 text-slate-600 hover:bg-violet-50 hover:text-violet-700 disabled:opacity-40 disabled:cursor-not-allowed disabled:hover:bg-transparent"
+                    className="px-2 py-1 rounded-lg ring-1 ring-slate-200 text-slate-600 hover:bg-violet-500/10 hover:text-violet-200 disabled:opacity-40 disabled:cursor-not-allowed disabled:hover:bg-transparent"
                     title="Last page"
                   >
                     »
@@ -2737,7 +2737,7 @@ const Dashboard: React.FC = () => {
                   <div className="inline-flex items-center rounded-lg ring-1 ring-slate-200 bg-slate-50 overflow-hidden">
                     <button
                       onClick={() => handleNetworkZoom('in')}
-                      className="p-1.5 text-slate-600 hover:text-violet-700 hover:bg-violet-50 transition"
+                      className="p-1.5 text-slate-600 hover:text-violet-200 hover:bg-violet-500/10 transition"
                       title="Zoom In"
                     >
                       <svg className="w-3.5 h-3.5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
@@ -2746,7 +2746,7 @@ const Dashboard: React.FC = () => {
                     </button>
                     <button
                       onClick={() => handleNetworkZoom('out')}
-                      className="p-1.5 text-slate-600 hover:text-violet-700 hover:bg-violet-50 border-l border-slate-200 transition"
+                      className="p-1.5 text-slate-600 hover:text-violet-200 hover:bg-violet-500/10 border-l border-slate-200 transition"
                       title="Zoom Out"
                     >
                       <svg className="w-3.5 h-3.5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
@@ -2755,7 +2755,7 @@ const Dashboard: React.FC = () => {
                     </button>
                     <button
                       onClick={() => handleNetworkZoom('fit')}
-                      className="p-1.5 text-slate-600 hover:text-violet-700 hover:bg-violet-50 border-l border-slate-200 transition"
+                      className="p-1.5 text-slate-600 hover:text-violet-200 hover:bg-violet-500/10 border-l border-slate-200 transition"
                       title="Fit to Screen"
                     >
                       <svg className="w-3.5 h-3.5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
@@ -2770,7 +2770,7 @@ const Dashboard: React.FC = () => {
                       className={`px-2.5 py-1 text-[11px] font-semibold transition ${
                         networkLayout === 'hierarchical'
                           ? 'bg-gradient-to-r from-violet-600 to-violet-700 text-white'
-                          : 'text-slate-600 hover:text-violet-700 hover:bg-violet-50'
+                          : 'text-slate-600 hover:text-violet-200 hover:bg-violet-500/10'
                       }`}
                       title="Hierarchical Layout"
                     >
@@ -2781,7 +2781,7 @@ const Dashboard: React.FC = () => {
                       className={`px-2.5 py-1 text-[11px] font-semibold border-l border-slate-200 transition ${
                         networkLayout === 'force'
                           ? 'bg-gradient-to-r from-violet-600 to-violet-700 text-white'
-                          : 'text-slate-600 hover:text-violet-700 hover:bg-violet-50'
+                          : 'text-slate-600 hover:text-violet-200 hover:bg-violet-500/10'
                       }`}
                       title="Force Layout"
                     >
@@ -2811,7 +2811,7 @@ const Dashboard: React.FC = () => {
                       className={`p-1.5 transition ${
                         networkView === 'detailed'
                           ? 'bg-gradient-to-r from-violet-600 to-violet-700 text-white'
-                          : 'text-slate-600 hover:text-violet-700 hover:bg-violet-50'
+                          : 'text-slate-600 hover:text-violet-200 hover:bg-violet-500/10'
                       }`}
                       title="Detailed View"
                     >
@@ -2824,7 +2824,7 @@ const Dashboard: React.FC = () => {
                       className={`p-1.5 border-l border-slate-200 transition ${
                         networkView === 'compact'
                           ? 'bg-gradient-to-r from-violet-600 to-violet-700 text-white'
-                          : 'text-slate-600 hover:text-violet-700 hover:bg-violet-50'
+                          : 'text-slate-600 hover:text-violet-200 hover:bg-violet-500/10'
                       }`}
                       title="Compact View"
                     >
@@ -2908,7 +2908,7 @@ const Dashboard: React.FC = () => {
                         </tr>
                       )}
                       {livePaginatedPackets.map((pkt, idx) => (
-                        <tr key={idx} className="hover:bg-violet-50/40 transition">
+                        <tr key={idx} className="hover:bg-violet-500/10 transition">
                           <td className="px-3 py-2 whitespace-nowrap text-[11px] text-slate-400 font-mono">
                             {(liveCurrentPage - 1) * liveRowsPerPage + idx + 1}
                           </td>
@@ -2953,7 +2953,7 @@ const Dashboard: React.FC = () => {
                   <button
                     onClick={() => setLiveCurrentPage((p) => Math.max(p - 1, 1))}
                     disabled={liveCurrentPage === 1}
-                    className="px-3 py-1 text-xs font-semibold text-violet-700 rounded-lg bg-white ring-1 ring-violet-200 hover:bg-violet-50 disabled:opacity-40 disabled:cursor-not-allowed transition"
+                    className="px-3 py-1 text-xs font-semibold text-violet-700 rounded-lg bg-white ring-1 ring-violet-200 hover:bg-violet-500/10 disabled:opacity-40 disabled:cursor-not-allowed transition"
                   >
                     ← Previous
                   </button>
@@ -2966,7 +2966,7 @@ const Dashboard: React.FC = () => {
                       setLiveCurrentPage((p) => Math.min(p + 1, liveTotalPages))
                     }
                     disabled={liveCurrentPage >= liveTotalPages}
-                    className="px-3 py-1 text-xs font-semibold text-violet-700 rounded-lg bg-white ring-1 ring-violet-200 hover:bg-violet-50 disabled:opacity-40 disabled:cursor-not-allowed transition"
+                    className="px-3 py-1 text-xs font-semibold text-violet-700 rounded-lg bg-white ring-1 ring-violet-200 hover:bg-violet-500/10 disabled:opacity-40 disabled:cursor-not-allowed transition"
                   >
                     Next →
                   </button>
@@ -3022,7 +3022,7 @@ const Dashboard: React.FC = () => {
                       </thead>
                       <tbody className="bg-white divide-y divide-slate-100">
                         {ioas.map((ioa) => (
-                          <tr key={ioa.id} className="hover:bg-violet-50/40 transition">
+                          <tr key={ioa.id} className="hover:bg-violet-500/10 transition">
                             <td className="px-4 py-3 whitespace-nowrap">
                               <span className={`px-2 py-0.5 inline-flex text-[11px] leading-5 font-bold rounded-full ring-1 ${
                                 ioa.severity === 'critical' ? 'bg-rose-100 text-rose-700 ring-rose-200' :
