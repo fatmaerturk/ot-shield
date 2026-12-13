@@ -19,6 +19,12 @@ export interface AlertingConfig {
   emailFrom: string;
   emailTo: string;              // comma-separated recipients
   emailStartTls: boolean;
+  // Scheduled digest (reuses the SMTP mailer + recipients)
+  digestEnabled: boolean;
+  digestCadence: string;        // DAILY | WEEKLY
+  digestHour: number;           // 0-23, server-local
+  digestLastSent: string;       // ISO date of the last successful send, or ''
+  digestSmtpReady: boolean;     // SMTP host + recipient are set
 }
 
 export interface AlertDelivery {
@@ -58,6 +64,14 @@ export interface AlertingConfigUpdate {
   emailFrom?: string;
   emailTo?: string;
   emailStartTls?: boolean;
+  digestEnabled?: boolean;
+  digestCadence?: string;       // DAILY | WEEKLY
+  digestHour?: number;          // 0-23
+}
+
+export interface DigestTestResult {
+  ok: boolean;
+  error?: string;
 }
 
 export const alertingService = {
@@ -69,6 +83,8 @@ export const alertingService = {
     api.post<AlertTestResult>('/api/alerting/test', {}).then((r) => r.data),
   deliveries: (limit = 50) =>
     api.get<AlertDelivery[]>(`/api/alerting/deliveries?limit=${limit}`).then((r) => r.data),
+  digestTest: (cadence?: string) =>
+    api.post<DigestTestResult>('/api/alerting/digest/test', cadence ? { digestCadence: cadence } : {}).then((r) => r.data),
 };
 
 export default alertingService;

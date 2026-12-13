@@ -35,6 +35,8 @@ const AlertingSettings: React.FC = () => {
   const [emailForm, setEmailForm] = useState({ host: '', port: '587', username: '', from: '', to: '', startTls: true });
   const [emailPassword, setEmailPassword] = useState('');
   const [savingEmail, setSavingEmail] = useState(false);
+  const [digestTesting, setDigestTesting] = useState(false);
+  const [digestMsg, setDigestMsg] = useState<{ ok: boolean; text: string } | null>(null);
 
   const loadDeliveries = useCallback(async () => {
     try {
@@ -100,6 +102,21 @@ const AlertingSettings: React.FC = () => {
     });
     setEmailPassword('');
     setSavingEmail(false);
+  };
+
+  const runDigestTest = async () => {
+    setDigestTesting(true);
+    setDigestMsg(null);
+    try {
+      const r = await alertingService.digestTest(cfg?.digestCadence);
+      setDigestMsg(r.ok
+        ? { ok: true, text: `Digest sent to ${cfg?.emailTo || 'the configured recipients'}.` }
+        : { ok: false, text: `Digest failed: ${r.error || 'unknown error'}` });
+    } catch (e: any) {
+      setDigestMsg({ ok: false, text: e?.response?.data?.error || 'Request failed' });
+    } finally {
+      setDigestTesting(false);
+    }
   };
 
   const runTest = async () => {
@@ -305,6 +322,76 @@ const AlertingSettings: React.FC = () => {
             {' '}Port 465 uses implicit SSL; other ports use STARTTLS.
           </span>
         </div>
+      </div>
+
+      {/* Scheduled digest */}
+      <div className={card}>
+        <div className="mb-4 flex items-center justify-between">
+          <div>
+            <h3 className="text-base font-semibold text-slate-900">Scheduled digest</h3>
+            <p className="text-xs text-slate-500 mt-0.5">
+              Email a summary of real attack activity + NIS2 posture on a schedule. Uses the SMTP recipients above.
+            </p>
+          </div>
+          <button
+            type="button"
+            onClick={() => patch({ digestEnabled: !cfg?.digestEnabled })}
+            className={`relative inline-flex h-6 w-11 items-center rounded-full transition ${cfg?.digestEnabled ? 'bg-emerald-500' : 'bg-slate-300'}`}
+            aria-pressed={!!cfg?.digestEnabled}
+            title={cfg?.digestSmtpReady ? 'Enable the scheduled digest' : 'Configure SMTP first'}
+          >
+            <span className={`inline-block h-4 w-4 transform rounded-full bg-white transition ${cfg?.digestEnabled ? 'translate-x-6' : 'translate-x-1'}`} />
+          </button>
+        </div>
+
+        <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
+          <div>
+            <label className="text-sm font-medium text-slate-800">Cadence</label>
+            <select
+              value={cfg?.digestCadence || 'DAILY'}
+              onChange={(e) => patch({ digestCadence: e.target.value })}
+              className="mt-1.5 w-full rounded-lg border border-slate-300 px-3 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-indigo-400"
+            >
+              <option value="DAILY">Daily</option>
+              <option value="WEEKLY">Weekly</option>
+            </select>
+          </div>
+          <div>
+            <label className="text-sm font-medium text-slate-800">Send at hour (0-23)</label>
+            <input
+              type="number" min={0} max={23}
+              value={cfg?.digestHour ?? 8}
+              onChange={(e) => {
+                const h = Math.max(0, Math.min(23, Number(e.target.value) || 0));
+                patch({ digestHour: h });
+              }}
+              className="mt-1.5 w-full rounded-lg border border-slate-300 px-3 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-indigo-400"
+            />
+          </div>
+          <div className="flex flex-col justify-end">
+            <span className="text-[11px] text-slate-400 pb-2">
+              {cfg?.digestLastSent ? `Last sent: ${cfg.digestLastSent}` : 'Not sent yet'} - server local time.
+            </span>
+          </div>
+        </div>
+
+        <div className="mt-4 flex items-center gap-3">
+          <button
+            type="button"
+            onClick={runDigestTest}
+            disabled={digestTesting || !cfg?.digestSmtpReady}
+            className="rounded-lg bg-indigo-600 px-4 py-2 text-sm font-semibold text-white disabled:opacity-40"
+            title={cfg?.digestSmtpReady ? 'Build and send a digest now' : 'Configure SMTP first'}
+          >
+            {digestTesting ? 'Sending...' : 'Send digest now'}
+          </button>
+          <span className="text-[11px] text-slate-400">Figures are real; zero means no activity. Nothing is simulated.</span>
+        </div>
+        {digestMsg && (
+          <div className={`mt-3 rounded-lg px-3 py-2 text-sm ring-1 ${digestMsg.ok ? 'bg-emerald-50 text-emerald-700 ring-emerald-200' : 'bg-rose-50 text-rose-700 ring-rose-200'}`}>
+            {digestMsg.text}
+          </div>
+        )}
       </div>
 
       {/* Delivery log */}

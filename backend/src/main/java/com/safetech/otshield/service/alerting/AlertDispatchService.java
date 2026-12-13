@@ -326,6 +326,20 @@ public class AlertDispatchService {
         }
     }
 
+    /** True when SMTP has at least a host + one recipient. Lets other features
+     *  (e.g. the scheduled digest) reuse the same configured mailer. */
+    public boolean isSmtpConfigured() {
+        return emailConfigured();
+    }
+
+    /** Send a standalone email (e.g. a scheduled digest) to the configured SMTP
+     *  recipients, independent of alert delivery. Returns null on success, or a
+     *  real error string on failure - never a fabricated success. */
+    public String sendStandaloneEmail(String subject, String body) {
+        DeliveryResult r = deliverEmail(subject, body);
+        return r.ok() ? null : (r.error() == null ? "send failed" : r.error());
+    }
+
     private DeliveryResult deliverEmail(Alert a) {
         return deliverEmail("[OTShield] " + severityTag(a) + shortTitle(a), buildMessage(a));
     }
