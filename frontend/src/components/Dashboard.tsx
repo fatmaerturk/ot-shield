@@ -2274,7 +2274,7 @@ const Dashboard: React.FC = () => {
         title="OT Traffic Analysis"
         subtitle="Capture, analyze and investigate traffic across your industrial environment. Purdue-aware flow inspection, DPI drill-down and live IOA detection from one pane."
         stats={[
-          { label: 'Captured packets', value: safePacketInfos.length.toLocaleString(), sub: `${kpiStats.protocolCount} protocol(s) seen` },
+          { label: 'Captured packets', value: (totalPacketCount ?? safePacketInfos.length).toLocaleString(), sub: `${kpiStats.protocolCount} protocol(s) seen` },
           { label: 'Live rate', value: `${liveRateStats.perSec}/s`, sub: isListening ? 'Capture active' : 'Capture idle' },
           { label: 'IOAs detected', value: ioas.length, sub: ioas.length > 0 ? `${ioas.filter(i => i.severity === 'critical' || i.severity === 'high').length} high severity` : 'All clear' },
         ]}
@@ -2292,8 +2292,10 @@ const Dashboard: React.FC = () => {
       <div className="grid grid-cols-2 lg:grid-cols-4 gap-4">
         <KpiCard
           label="Total Packets"
-          value={safePacketInfos.length.toLocaleString()}
-          hint={totalPacketCount ? `of ${totalPacketCount.toLocaleString()} in PCAP` : 'from uploaded PCAP'}
+          value={(totalPacketCount ?? safePacketInfos.length).toLocaleString()}
+          hint={totalPacketCount && totalPacketCount > safePacketInfos.length
+            ? `${safePacketInfos.length.toLocaleString()} shown in preview`
+            : 'from uploaded PCAP'}
           icon={<Icon.Activity />}
           color="violet"
         />
