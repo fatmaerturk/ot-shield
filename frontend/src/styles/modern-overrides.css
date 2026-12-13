@@ -374,6 +374,15 @@ body {
 .bg-gray-200, .bg-slate-200 { background-color: #241634 !important; }
 .hover\:bg-gray-50:hover, .hover\:bg-slate-50:hover { background-color: #1C1230 !important; }
 .hover\:bg-gray-100:hover, .hover\:bg-slate-100:hover { background-color: #241634 !important; }
+/* Hover-variant backgrounds the plain .bg-* rules never match (the variant compiles
+   to .hover\:bg-*:hover). Without these the element keeps its literal LIGHT Tailwind
+   colour on hover while its text is already remapped light -> "gri, okunmuyor". Hit:
+   the Assets device tab menu bar (hover:bg-white/60); gray-200/blue-50 pre-empt the
+   same trap elsewhere. */
+.hover\:bg-gray-200:hover, .hover\:bg-slate-200:hover { background-color: #241634 !important; }
+.hover\:bg-blue-50:hover { background-color: #1C1230 !important; }
+.hover\:bg-white\/60:hover, .hover\:bg-white\/70:hover, .hover\:bg-white\/80:hover,
+.hover\:bg-white\/90:hover, .hover\:bg-white\/95:hover { background-color: var(--ots-surface-2) !important; }
 /* Zebra striping: Tailwind's even:/odd: variants compile to a different
    class+selector (e.g. .even\:bg-gray-50:nth-child(even)) that the plain
    .bg-* rules above never match, so striped table rows kept their near-white
