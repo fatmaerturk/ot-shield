@@ -512,9 +512,13 @@ const IngestionSensors: React.FC = () => {
         </Panel>
       </motion.div>
 
-      {/* Decoded packet inspector (Wireshark-style, from real dpi_events) */}
+      {/* Decoded packet inspector (Wireshark-style, from real dpi_events).
+          Bound to the same window as the analytics so the whole page is coherent. */}
       <motion.div variants={pageItem}>
-        <DecodedPacketsPanel />
+        <DecodedPacketsPanel
+          windowMs={WINDOWS.find((w) => w.key === windowSel)?.ms ?? 0}
+          windowLabel={WINDOWS.find((w) => w.key === windowSel)?.label}
+        />
       </motion.div>
 
       {/* Recent ingest feed */}

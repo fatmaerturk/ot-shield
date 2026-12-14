@@ -135,7 +135,13 @@ const FuncHistogram: React.FC<{ stats: FunctionCodeStat[] }> = ({ stats }) => {
 };
 
 // ---- main ------------------------------------------------------------------
-const DecodedPacketsPanel: React.FC = () => {
+/**
+ * windowMs bounds the feed to packets ingested within that span (0 = no bound),
+ * so this inspector stays consistent with the Live Ingestion window selector.
+ * The cutoff is on ingest time (createdAt), matching that selector - not the
+ * pcap's own capture timestamps. windowLabel is shown in the subtitle.
+ */
+const DecodedPacketsPanel: React.FC<{ windowMs?: number; windowLabel?: string }> = ({ windowMs = 0, windowLabel }) => {
   const [events, setEvents] = useState<DpiEvent[]>([]);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
@@ -154,8 +160,9 @@ const DecodedPacketsPanel: React.FC = () => {
   const timer = useRef<number | null>(null);
 
   const refresh = useCallback(async () => {
+    const sinceMs = windowMs > 0 ? Date.now() - windowMs : undefined;
     try {
-      const rows = await dpiService.recent({ limit: 120, protocol: protocol === 'ALL' ? undefined : protocol });
+      const rows = await dpiService.recent({ limit: 120, protocol: protocol === 'ALL' ? undefined : protocol, sinceMs });
       setEvents(rows);
       setError(null);
     } catch (err) {
@@ -163,7 +170,7 @@ const DecodedPacketsPanel: React.FC = () => {
     } finally {
       setLoading(false);
     }
-  }, [protocol]);
+  }, [protocol, windowMs]);
 
   useEffect(() => {
     setLoading(true);
@@ -246,7 +253,7 @@ const DecodedPacketsPanel: React.FC = () => {
   return (
     <Panel
       title="Decoded packets (deep inspection)"
-      subtitle="Live dissected PDUs from ingested traffic. Select a packet for its full protocol tree - the OT analyst's view, not a raw byte dump."
+      subtitle={`Dissected PDUs from traffic ingested in the selected window${windowLabel ? ` (${windowLabel})` : ''}. Select a packet for its full protocol tree - the OT analyst's view, not a raw byte dump.`}
       icon={<Icon.Search className="w-4 h-4" />}
     >
       {/* Stats strip */}

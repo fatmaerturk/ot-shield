@@ -71,9 +71,10 @@ public class DpiController {
     @GetMapping("/events/recent")
     public ResponseEntity<List<DpiEventDTO>> recentEvents(
             @RequestParam(required = false) String protocol,
-            @RequestParam(defaultValue = "120") int limit
+            @RequestParam(defaultValue = "120") int limit,
+            @RequestParam(defaultValue = "0") long sinceMs
     ) {
-        return ResponseEntity.ok(dpiService.recent(protocol, limit));
+        return ResponseEntity.ok(dpiService.recent(protocol, limit, sinceMs));
     }
 
     @GetMapping("/events/{id}")

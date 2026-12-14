@@ -12,7 +12,9 @@ import org.springframework.data.domain.PageRequest;
 import org.springframework.data.domain.Pageable;
 import org.springframework.stereotype.Service;
 
+import java.time.Instant;
 import java.time.LocalDateTime;
+import java.time.ZoneId;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
@@ -64,9 +66,24 @@ public class DpiService {
      * {@code dpi_events} on every poll was pure waste. Capped for safety.
      */
     public List<DpiEventDTO> recent(String protocol, int limit) {
+        return recent(protocol, limit, 0L);
+    }
+
+    /**
+     * As {@link #recent(String, int)} but bounded to events persisted at or after
+     * {@code sinceMs} (epoch millis; {@code <= 0} means no lower bound). The bound
+     * is on {@code createdAt} (ingest time), so it lines up with the Live
+     * Ingestion window selector - which is ingest-time based - rather than the
+     * pcap's own capture timestamps.
+     */
+    public List<DpiEventDTO> recent(String protocol, int limit, long sinceMs) {
         int cap = Math.max(1, Math.min(limit, 500));
         // Projected query: selects only the scalar DTO columns, so the heavy
         // dpi_fields_json TEXT is never read for this 5s-polled feed.
+        if (sinceMs > 0) {
+            LocalDateTime since = LocalDateTime.ofInstant(Instant.ofEpochMilli(sinceMs), ZoneId.systemDefault());
+            return repository.findRecentProjectedSince(emptyToNull(protocol), since, PageRequest.of(0, cap));
+        }
         return repository.findRecentProjected(emptyToNull(protocol), PageRequest.of(0, cap));
     }
 

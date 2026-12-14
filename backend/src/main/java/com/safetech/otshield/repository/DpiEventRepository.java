@@ -112,6 +112,28 @@ public interface DpiEventRepository extends JpaRepository<DpiEvent, String> {
             """)
     List<DpiEventDTO> findRecentProjected(@Param("protocol") String protocol, Pageable pageable);
 
+    /**
+     * Same as {@link #findRecentProjected} but bounded to events ingested at or
+     * after {@code since} (on {@code createdAt}, the persist/ingest time) so the
+     * "Decoded packets" feed can track the Live Ingestion window selector. A
+     * separate method - rather than a nullable {@code :since} with {@code IS NULL}
+     * - keeps the bind type unambiguous on PostgreSQL and preserves the no-bound
+     * query (which still surfaces any null-createdAt legacy rows).
+     */
+    @Query("""
+            SELECT new com.safetech.otshield.dto.DpiEventDTO(
+              e.id, e.eventTime, e.sourceIp, e.destinationIp, e.sourcePort, e.destinationPort,
+              e.protocol, e.functionCode, e.functionName, e.pduKind, e.isWrite, e.isException,
+              e.registerAddress, e.area, e.value, e.summary, e.pcapSessionId)
+            FROM DpiEvent e
+            WHERE (CAST(:protocol AS string) IS NULL OR e.protocol = :protocol)
+              AND e.createdAt >= :since
+            ORDER BY e.createdAt DESC NULLS LAST, e.eventTime DESC
+            """)
+    List<DpiEventDTO> findRecentProjectedSince(@Param("protocol") String protocol,
+                                               @Param("since") LocalDateTime since,
+                                               Pageable pageable);
+
     // --- Aggregations -------------------------------------------------------
 
     /**
