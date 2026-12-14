@@ -31,6 +31,13 @@ public interface AlertRepository extends JpaRepository<Alert, String>, JpaSpecif
     List<Alert> findBySeverity(AlertSeverity severity);
     Page<Alert> findBySeverity(AlertSeverity severity, Pageable pageable);
     List<Alert> findBySeverityIn(List<AlertSeverity> severities);
+
+    // Resolution rate scoped to actionable (high-confidence) alerts: how many of
+    // the CRITICAL/HIGH alerts have been resolved. Measuring resolved/total over
+    // ALL alerts drowns real triage in the auto-generated honeypot noise, so a
+    // single resolve rounds to 0%. This counts resolved within a given severity
+    // set; the denominator is the matching severity total.
+    long countByStatusAndSeverityIn(AlertStatus status, List<AlertSeverity> severities);
     
     // Type-based queries
     List<Alert> findByType(AlertType type);

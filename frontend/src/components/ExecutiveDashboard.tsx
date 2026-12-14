@@ -747,12 +747,18 @@ const ExecutiveDashboard: React.FC = () => {
               progress: alertStats?.totalAlerts ? Math.min(100, (highConfidenceAlerts / alertStats.totalAlerts) * 100) : 0,
             },
             {
+              // Scoped to actionable (high-confidence) alerts: resolved CRITICAL/
+              // HIGH over total CRITICAL/HIGH. Measuring over ALL alerts buried
+              // real triage under the auto-generated honeypot noise, so a resolve
+              // rounded to 0%. Resolving a high-confidence alert now moves it.
               label: 'Resolution Rate',
-              value: `${alertStats?.totalAlerts ? Math.round(((alertStats.resolvedAlerts ?? 0) / alertStats.totalAlerts) * 100) : 0}%`,
-              hint: `${alertStats?.resolvedAlerts ?? 0} resolved · ${alertStats?.acknowledgedAlerts ?? 0} acknowledged`,
+              value: `${highConfidenceAlerts > 0 ? Math.round(((alertStats?.highConfidenceResolved ?? 0) / highConfidenceAlerts) * 100) : 0}%`,
+              hint: highConfidenceAlerts > 0
+                ? `${alertStats?.highConfidenceResolved ?? 0} of ${highConfidenceAlerts} high-confidence resolved`
+                : 'No high-confidence alerts',
               icon: <Icon.CheckCircle className="w-5 h-5" />,
               color: 'fuchsia',
-              progress: alertStats?.totalAlerts ? ((alertStats.resolvedAlerts ?? 0) / alertStats.totalAlerts) * 100 : 0,
+              progress: highConfidenceAlerts > 0 ? ((alertStats?.highConfidenceResolved ?? 0) / highConfidenceAlerts) * 100 : 0,
             },
             {
               // OTShield absorbs attacks at the decoy layer instead of blocking

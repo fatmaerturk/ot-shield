@@ -542,6 +542,11 @@ public class AlertsController {
         long unassignedAlerts = alertRepository.countByAssignedTo(null);
         long falsePositives   = alertRepository.countByFalsePositive(true);
         long totalAlerts      = alertRepository.count();
+        // Resolved count scoped to high-confidence (CRITICAL/HIGH) alerts, so the
+        // Resolution Rate reflects real triage instead of being diluted to ~0% by
+        // the tens of thousands of auto-generated honeypot alerts.
+        long highConfidenceResolved = alertRepository.countByStatusAndSeverityIn(
+                AlertStatus.RESOLVED, List.of(AlertSeverity.CRITICAL, AlertSeverity.HIGH));
 
         Map<String, Object> stats = new java.util.LinkedHashMap<>();
         stats.put("totalAlerts", totalAlerts);
@@ -551,6 +556,7 @@ public class AlertsController {
         stats.put("resolvedAlerts", severityOr(status, "RESOLVED"));
         stats.put("criticalAlerts", severityOr(severity, "CRITICAL"));
         stats.put("highAlerts", severityOr(severity, "HIGH"));
+        stats.put("highConfidenceResolved", highConfidenceResolved);
         stats.put("unassignedAlerts", unassignedAlerts);
         stats.put("falsePositives", falsePositives);
         // Full breakdowns for the dashboard charts.

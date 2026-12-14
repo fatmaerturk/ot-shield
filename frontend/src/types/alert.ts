@@ -221,6 +221,8 @@ export interface AlertStatistics {
   resolvedAlerts: number;
   criticalAlerts: number;
   highAlerts: number;
+  /** Resolved alerts among the high-confidence (CRITICAL/HIGH) set. */
+  highConfidenceResolved?: number;
   unassignedAlerts: number;
   falsePositives: number;
-} 
+}
