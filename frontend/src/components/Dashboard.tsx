@@ -209,10 +209,26 @@ const anomalyToIOA = (a: BackendAnomaly): IOA => {
 // flood that still produced several rows (e.g. one per second, or rows left in
 // localStorage from an older build) therefore shows ONCE - "same alert repeated"
 // no longer appears. Falls back to id when the type is missing.
+//
+// Flood / DDoS high-rate indicators describe a high-rate EXCHANGE between two
+// hosts: a master polling fast one way and the RTU answering fast the other way
+// is ONE event, surfaced as A->B and B->A. For those types the key uses the
+// UNORDERED host pair so both directions collapse into one row. Directional
+// indicators (scans, brute force, injection, exfil) keep src->dst, so the
+// attacker direction stays meaningful and A->B is not merged with B->A.
+const IOA_BIDIRECTIONAL = /flood|ddos/i;
 const dedupeIoas = (list: IOA[]): IOA[] => {
   const seen = new Set<string>();
   return list.filter((i) => {
-    const key = i.type ? `${i.type}|${i.sourceIp || ''}|${i.destinationIp || ''}` : i.id;
+    let key: string;
+    if (!i.type) {
+      key = i.id;
+    } else if (IOA_BIDIRECTIONAL.test(i.type)) {
+      const pair = [i.sourceIp || '', i.destinationIp || ''].sort().join('~');
+      key = `${i.type}|${pair}`;
+    } else {
+      key = `${i.type}|${i.sourceIp || ''}|${i.destinationIp || ''}`;
+    }
     if (seen.has(key)) return false;
     seen.add(key);
     return true;
