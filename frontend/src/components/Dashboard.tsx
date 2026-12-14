@@ -2945,7 +2945,7 @@ const Dashboard: React.FC = () => {
                           </td>
                         </tr>
                         {isOpen && (
-                          <tr className="bg-gradient-to-br from-violet-50/70 to-white">
+                          <tr className="bg-slate-50">
                             <td colSpan={9} className="p-0">
                               <motion.div
                                 initial={{ height: 0, opacity: 0 }}
@@ -2958,9 +2958,9 @@ const Dashboard: React.FC = () => {
                                   {pkt.packetSummary && (
                                     <motion.div
                                       initial={{ opacity: 0, x: -8 }} animate={{ opacity: 1, x: 0 }} transition={{ delay: 0.05 }}
-                                      className="flex items-start gap-2 rounded-lg bg-violet-600/10 ring-1 ring-violet-300/50 px-3 py-2"
+                                      className="flex items-start gap-2 rounded-lg bg-slate-100 ring-1 ring-violet-400/40 px-3 py-2"
                                     >
-                                      <span className="text-[10px] font-bold uppercase tracking-wider text-violet-700 mt-0.5">Decoded</span>
+                                      <span className="text-[10px] font-bold uppercase tracking-wider text-violet-300 mt-0.5">Decoded</span>
                                       <span className="text-xs text-slate-800 font-mono">{pkt.packetSummary}</span>
                                     </motion.div>
                                   )}
