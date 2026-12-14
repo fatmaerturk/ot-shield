@@ -1743,8 +1743,16 @@ const Dashboard: React.FC = () => {
     const portScanAttempts = new Map<string, Set<number>>();
     const suspiciousPayloads = new Set<string>();
     const unusualProtocols = new Set<string>();
+    // DDoS / flood are now aggregated per (source|protocol + 1-second window)
+    // instead of emitted per packet, so one sustained burst is ONE indicator per
+    // second it was active - not one indicator per packet over the threshold
+    // (which inflated the Indicators of Attack count to roughly the packet count).
     const packetRates = new Map<string, number>();
     const protocolRates = new Map<string, number>();
+    // A representative packet per rate bucket, to carry src/dst/timestamp onto the
+    // single aggregated indicator emitted for that bucket after the loop.
+    const packetRateSample = new Map<string, PacketInfo>();
+    const protocolRateSample = new Map<string, PacketInfo>();
     const timeWindow = 1000; // 1 second window
     const highRateThreshold = 100;
     const protocolThreshold = 50;
@@ -1771,78 +1779,18 @@ const Dashboard: React.FC = () => {
       const currentCount = recentPackets.get(sourceKey) || 0;
       recentPackets.set(sourceKey, currentCount + 1);
 
-      // Update packet rates for DDoS detection
-      // Bucket by whole SECOND (not millisecond) so the 100/s and 50/s
-      // thresholds actually mean per-second and the "per second" evidence is
-      // honest; the old ms key made each timestamp its own bucket.
+      // Accumulate packet / protocol rates per 1-second bucket for DDoS + flood
+      // detection. Bucket by whole SECOND (not millisecond) so the 100/s and 50/s
+      // thresholds actually mean per-second; the indicators themselves are emitted
+      // ONCE per bucket after the loop (see below), not per packet.
       const currentSecond = Math.floor(new Date(packet.timestamp).getTime() / 1000);
       const rateKey = `${packet.sourceIp}-${currentSecond}`;
-      const currentRate = packetRates.get(rateKey) || 0;
-      packetRates.set(rateKey, currentRate + 1);
+      packetRates.set(rateKey, (packetRates.get(rateKey) || 0) + 1);
+      if (!packetRateSample.has(rateKey)) packetRateSample.set(rateKey, packet);
 
-      // Update protocol rates
       const protocolKey = `${packet.protocol}-${currentSecond}`;
-      const currentProtocolRate = protocolRates.get(protocolKey) || 0;
-      protocolRates.set(protocolKey, currentProtocolRate + 1);
-
-      // DDoS Detection Rules with MITRE mapping
-      if (currentRate > highRateThreshold) {
-        detectedIOAs.push({
-          id: `${packet.timestamp}-${packet.sourceIp}-ddos-rate`,
-          timestamp: packet.timestamp,
-          sourceIp: packet.sourceIp,
-          destinationIp: packet.destinationIp,
-          type: 'Potential DDoS Attack (High Packet Rate)',
-          severity: 'critical',
-          description: 'Extremely high packet rate detected from source IP',
-          evidence: `Packet rate of ${currentRate} packets per second from ${packet.sourceIp}`,
-          mitreTactic: 'Impact',
-          mitreTechnique: 'Network Denial of Service',
-          mitreId: 'T1498'
-        });
-      }
-
-      // Protocol-Specific Flood Detection
-      if (currentProtocolRate > protocolThreshold && currentProtocolRate > 0) {
-        hasActualAttacks = true;
-        let mitreInfo = {
-          tactic: 'Impact',
-          technique: 'Network Denial of Service'
-        };
-
-        if (packet.protocol === 'TCP' && packet.flags.includes('S')) {
-          mitreInfo = {
-            tactic: 'Impact',
-            technique: 'Network Denial of Service'
-          };
-        } else if (packet.protocol === 'UDP') {
-          mitreInfo = {
-            tactic: 'Impact',
-            technique: 'Network Denial of Service'
-          };
-        } else if (packet.protocol === 'ICMP') {
-          mitreInfo = {
-            tactic: 'Impact',
-            technique: 'Network Denial of Service'
-          };
-        }
-
-        detectedIOAs.push({
-          id: `${packet.timestamp}-${packet.protocol}-ddos-protocol`,
-          timestamp: packet.timestamp,
-          sourceIp: packet.sourceIp,
-          destinationIp: packet.destinationIp,
-          type: `Potential ${packet.protocol} Flood Attack`,
-          severity: 'high',
-          description: `High rate of ${packet.protocol} packets detected`,
-          evidence: `${packet.protocol} packet rate of ${currentProtocolRate} packets per second`,
-          mitreTactic: mitreInfo.tactic,
-          mitreTechnique: mitreInfo.technique,
-          mitreId: packet.protocol === 'TCP' && packet.flags.includes('S') ? 'T1498.001' :
-                  packet.protocol === 'UDP' ? 'T1498.002' :
-                  packet.protocol === 'ICMP' ? 'T1498.003' : 'T1498'
-        });
-      }
+      protocolRates.set(protocolKey, (protocolRates.get(protocolKey) || 0) + 1);
+      if (!protocolRateSample.has(protocolKey)) protocolRateSample.set(protocolKey, packet);
 
       // Port Scanning Detection - accumulate distinct destination ports per
       // source (a TCP SYN is a probe). The scan indicator is emitted AFTER the
@@ -1987,6 +1935,54 @@ const Dashboard: React.FC = () => {
           mitreId: 'T1210'
         });
       }
+    });
+
+    // Emit ONE DDoS indicator per (source, 1-second window) that exceeded the
+    // per-second packet-rate threshold - not one per packet. A sustained burst
+    // therefore produces one indicator per second it was active, with the real
+    // peak rate as evidence, instead of ~one indicator per packet.
+    packetRates.forEach((count, key) => {
+      if (count <= highRateThreshold) return;
+      const p = packetRateSample.get(key);
+      if (!p) return;
+      detectedIOAs.push({
+        id: `${key}-ddos-rate`,
+        timestamp: p.timestamp,
+        sourceIp: p.sourceIp,
+        destinationIp: p.destinationIp,
+        type: 'Potential DDoS Attack (High Packet Rate)',
+        severity: 'critical',
+        description: 'Extremely high packet rate detected from source IP',
+        evidence: `Packet rate of ${count} packets in one second from ${p.sourceIp}`,
+        mitreTactic: 'Impact',
+        mitreTechnique: 'Network Denial of Service',
+        mitreId: 'T1498'
+      });
+    });
+
+    // Emit ONE protocol-flood indicator per (protocol, 1-second window) that
+    // exceeded the per-second protocol threshold - again once per bucket, with
+    // the peak per-second rate, instead of one indicator per flooding packet.
+    protocolRates.forEach((count, key) => {
+      if (count <= protocolThreshold) return;
+      const p = protocolRateSample.get(key);
+      if (!p) return;
+      const isSynFlood = p.protocol === 'TCP' && p.flags.includes('S');
+      detectedIOAs.push({
+        id: `${key}-ddos-protocol`,
+        timestamp: p.timestamp,
+        sourceIp: p.sourceIp,
+        destinationIp: p.destinationIp,
+        type: `Potential ${p.protocol} Flood Attack`,
+        severity: 'high',
+        description: `High rate of ${p.protocol} packets detected`,
+        evidence: `${p.protocol} packet rate of ${count} packets in one second`,
+        mitreTactic: 'Impact',
+        mitreTechnique: 'Network Denial of Service',
+        mitreId: isSynFlood ? 'T1498.001' :
+                p.protocol === 'UDP' ? 'T1498.002' :
+                p.protocol === 'ICMP' ? 'T1498.003' : 'T1498'
+      });
     });
 
     // Emit ONE port-scan indicator per source that probed many distinct ports.
