@@ -339,15 +339,45 @@ const NetworkTopology: React.FC<NetworkTopologyProps> = ({ embedded = false, rel
       }
     }
 
+    // Enrich each capture host from the real asset inventory when it has been
+    // fetched (standalone page): the stored asset carries the device type, the
+    // server-side Purdue classification (protocol + port + role, DMZ bridge
+    // hint) and criticality. Without this every host rendered as a "Generic
+    // Device" at its per-packet port label. Hosts not yet in the inventory keep
+    // the packet-derived placeholder.
+    const inventoryByIp = new Map<string, BackendAsset>();
+    for (const a of rawData?.assets ?? []) {
+      if (a.ipAddress) inventoryByIp.set(a.ipAddress, a);
+    }
+    const assets = Array.from(assetsByIp.values()).map((h) => {
+      const inv = h.ipAddress ? inventoryByIp.get(h.ipAddress) : undefined;
+      if (!inv) return h;
+      return {
+        ...inv,
+        purdueLevel: inv.purdueLevel || h.purdueLevel,
+        manufacturer: inv.manufacturer && inv.manufacturer !== 'Unknown' ? inv.manufacturer : h.manufacturer,
+        model: inv.model && inv.model !== 'Unknown' ? inv.model : h.model,
+      };
+    });
+
+    // Real recorded detections involving this capture's devices (both
+    // endpoints are capture hosts). Previously hardcoded to [], which made the
+    // KPIs read "0 anomalous edges / worst severity NONE" even when the upload
+    // had produced anomalies.
+    const anomalies = (rawData?.anomalies ?? []).filter(
+      (a) => !!a.sourceIp && !!a.destinationIp
+        && assetsByIp.has(a.sourceIp) && assetsByIp.has(a.destinationIp)
+    );
+
     return {
-      assets: Array.from(assetsByIp.values()),
-      anomalies: [],
+      assets,
+      anomalies,
       baselineConnections: Array.from(connByKey.values()),
       isDemo: false,
       generatedAt: new Date().toISOString(),
     };
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [embedded, scopedPackets, scopeMode, localCapture]);
+  }, [embedded, scopedPackets, scopeMode, localCapture, rawData]);
   const scopedActive = scopedRaw !== null;
 
   // --- Data load ------------------------------------------------------------
@@ -1151,12 +1181,16 @@ const NetworkTopology: React.FC<NetworkTopologyProps> = ({ embedded = false, rel
 
         {/* Capture-scope banner: this view is pinned to the last analyzed pcap. */}
         {graph && scopedActive && (
-          <div className="rounded-lg border px-4 py-2 flex items-center gap-3 text-sm bg-violet-50 border-violet-300 text-violet-900">
+          <div
+            className="rounded-lg border px-4 py-2 flex items-center gap-3 text-sm"
+            style={{ background: 'rgba(139, 92, 246, 0.12)', borderColor: 'rgba(167, 139, 250, 0.45)', color: '#DDD6FE' }}
+          >
             <span className="inline-flex items-center gap-1.5 px-2 py-0.5 rounded-full text-xs font-bold bg-violet-600 text-white">
               CAPTURE
             </span>
             <span>
-              Scoped to the latest analyzed pcap: {graph.stats.assetCount} device(s) placed at their protocol-derived Purdue level. Switch to <strong>All assets</strong> for the full inventory.
+              Scoped to the latest analyzed pcap: {graph.stats.assetCount} device(s), shown with their inventory classification.
+              Anomalies are recorded detections between these devices. Switch to <strong style={{ color: '#FFFFFF' }}>All assets</strong> for the full inventory.
             </span>
           </div>
         )}
@@ -1202,7 +1236,7 @@ const NetworkTopology: React.FC<NetworkTopologyProps> = ({ embedded = false, rel
             populated this graph, and an "empty DB" hint when it is legitimately
             blank, so they are never left guessing. */}
         {rawData?.diagnostics && (
-          <DataSourcePanel diagnostics={rawData.diagnostics} />
+          <DataSourcePanel diagnostics={rawData.diagnostics} inventoryWide={scopedActive} />
         )}
 
         {/* Icon legend - which device types are present in this view */}
@@ -1559,7 +1593,9 @@ const KpiCard: React.FC<{ label: string; value: number | string; tone: 'blue' | 
  */
 const DataSourcePanel: React.FC<{
   diagnostics: NonNullable<TopologyRawData['diagnostics']>;
-}> = ({ diagnostics }) => {
+  /** True in capture scope: these counts are the whole inventory, not the capture. */
+  inventoryWide?: boolean;
+}> = ({ diagnostics, inventoryWide }) => {
   const {
     assetCount, anomalyCount, observedConnectionCount,
     assetsError, anomaliesError, observedConnectionsError, allEmpty,
@@ -1619,7 +1655,7 @@ const DataSourcePanel: React.FC<{
   return (
     <div className="rounded-lg border border-gray-200 bg-white px-3 py-2 flex flex-wrap items-center gap-2">
       <span className="text-xs font-semibold text-gray-600 uppercase mr-1">
-        Data sources
+        Data sources{inventoryWide ? ' (full inventory)' : ''}
       </span>
       {pill('Assets', assetCount, assetsError)}
       {pill('Anomalies', anomalyCount, anomaliesError)}
