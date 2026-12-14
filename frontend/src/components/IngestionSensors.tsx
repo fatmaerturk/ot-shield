@@ -85,6 +85,17 @@ function relTime(ts: number): string {
   return `${Math.round(h / 24)}d ago`;
 }
 
+// Selectable analytics windows. 'all' keeps the full retained feed (backend
+// bounds it to the last 500 captures); the others drop captures older than the
+// span so the view stays current without losing cumulative totals inside it.
+type WindowKey = '15m' | '1h' | '24h' | 'all';
+const WINDOWS: { key: WindowKey; label: string; ms: number }[] = [
+  { key: '15m', label: '15 min', ms: 15 * 60_000 },
+  { key: '1h', label: '1 hour', ms: 60 * 60_000 },
+  { key: '24h', label: '24 hours', ms: 24 * 60 * 60_000 },
+  { key: 'all', label: 'All', ms: 0 },
+];
+
 /**
  * Live-ingestion monitor. Shows which sensors are feeding OTShield and how much,
  * all from real {@code /api/upload/pcap} uploads (a SPAN sensor tags each upload
@@ -97,16 +108,21 @@ const IngestionSensors: React.FC = () => {
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
   const [copied, setCopied] = useState<string | null>(null);
+  // Time window for the analytics + feed. Cumulative WITHIN the window; older
+  // captures age out so a stale giant test upload stops dominating the view.
+  const [windowSel, setWindowSel] = useState<WindowKey>('1h');
   const timer = useRef<number | null>(null);
   const navigate = useNavigate();
 
   const ingestUrl = `${window.location.origin}/api/upload/pcap`;
 
   const refresh = useCallback(async () => {
+    const span = WINDOWS.find((w) => w.key === windowSel)?.ms ?? 0;
+    const sinceMs = span > 0 ? Date.now() - span : 0;
     try {
       const [s, e] = await Promise.all([
-        ingestionService.getSummary(),
-        ingestionService.getRecent(60),
+        ingestionService.getSummary(sinceMs),
+        ingestionService.getRecent(500, sinceMs),
       ]);
       setSummary(s);
       setEvents(e);
@@ -116,7 +132,7 @@ const IngestionSensors: React.FC = () => {
     } finally {
       setLoading(false);
     }
-  }, []);
+  }, [windowSel]);
 
   // Initial load + silent poll every 5s (no skeleton flash after the first paint).
   useEffect(() => {
@@ -245,6 +261,28 @@ const IngestionSensors: React.FC = () => {
         title="Live Traffic Ingestion"
         subtitle="Sensors on your SPAN/mirror ports stream OT traffic into OTShield as rolling captures. Every capture runs the full pipeline - asset discovery, DPI and anomaly detection. This page shows which sensors are feeding the platform right now and how much."
         icon={<Icon.Activity className="w-6 h-6" />}
+        actions={
+          <div className="inline-flex flex-col items-end gap-1.5">
+            <span className="text-[10px] font-semibold uppercase tracking-wider text-violet-100/80">Window</span>
+            <div className="inline-flex items-center gap-1 rounded-lg bg-white/10 p-1 ring-1 ring-white/20" role="group" aria-label="Analytics time window">
+              {WINDOWS.map((w) => (
+                <button
+                  key={w.key}
+                  type="button"
+                  onClick={() => setWindowSel(w.key)}
+                  aria-pressed={windowSel === w.key}
+                  className={`px-2.5 py-1 text-xs font-semibold rounded-md transition-colors ${
+                    windowSel === w.key
+                      ? 'bg-white text-violet-700 shadow-sm'
+                      : 'text-violet-100 hover:text-white hover:bg-white/10'
+                  }`}
+                >
+                  {w.label}
+                </button>
+              ))}
+            </div>
+          </div>
+        }
         stats={[
           { label: 'Active sensors', value: lv(`${summary?.onlineSensors ?? 0}/${summary?.totalSensors ?? 0}`, 'w-12') },
           { label: 'Packets / min', value: lv((summary?.packetsPerMin ?? 0).toLocaleString()) },
@@ -323,7 +361,7 @@ const IngestionSensors: React.FC = () => {
       <motion.div variants={pageItem}>
         <Panel
           title="Ingestion analytics"
-          subtitle="Trends across the captures this window retained. Every point is a real upload that ran the pipeline."
+          subtitle={`Trends across captures in the selected window (${WINDOWS.find((w) => w.key === windowSel)?.label ?? 'All'}). Every point is a real upload that ran the pipeline.`}
           icon={<Icon.Activity className="w-4 h-4" />}
         >
           <div className="grid grid-cols-1 lg:grid-cols-2 gap-4">

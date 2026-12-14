@@ -56,12 +56,17 @@ export interface IngestEvent {
  * {@code POST /api/upload/pcap} uploads - no fabricated telemetry.
  */
 export const ingestionService = {
-  async getSummary(): Promise<IngestionSummary> {
-    const { data } = await api.get('/api/ingestion/summary');
+  // sinceMs (epoch ms) bounds the view to captures at or after that instant;
+  // 0 (the default) keeps the full retained window. Totals stay cumulative
+  // within the selected window.
+  async getSummary(sinceMs = 0): Promise<IngestionSummary> {
+    const q = sinceMs > 0 ? `?sinceMs=${sinceMs}` : '';
+    const { data } = await api.get(`/api/ingestion/summary${q}`);
     return data;
   },
-  async getRecent(limit = 50): Promise<IngestEvent[]> {
-    const { data } = await api.get(`/api/ingestion/recent?limit=${limit}`);
+  async getRecent(limit = 50, sinceMs = 0): Promise<IngestEvent[]> {
+    const since = sinceMs > 0 ? `&sinceMs=${sinceMs}` : '';
+    const { data } = await api.get(`/api/ingestion/recent?limit=${limit}${since}`);
     return data;
   },
 };

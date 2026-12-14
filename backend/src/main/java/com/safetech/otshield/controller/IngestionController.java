@@ -25,13 +25,15 @@ public class IngestionController {
     }
 
     @GetMapping("/summary")
-    public ResponseEntity<Map<String, Object>> summary() {
-        return ResponseEntity.ok(service.summary());
+    public ResponseEntity<Map<String, Object>> summary(
+            @RequestParam(defaultValue = "0") long sinceMs) {
+        return ResponseEntity.ok(service.summary(sinceMs));
     }
 
     @GetMapping("/recent")
     public ResponseEntity<List<Map<String, Object>>> recent(
-            @RequestParam(defaultValue = "50") int limit) {
-        return ResponseEntity.ok(service.recent(limit));
+            @RequestParam(defaultValue = "50") int limit,
+            @RequestParam(defaultValue = "0") long sinceMs) {
+        return ResponseEntity.ok(service.recent(limit, sinceMs));
     }
 }

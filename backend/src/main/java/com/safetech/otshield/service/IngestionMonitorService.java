@@ -59,9 +59,19 @@ public class IngestionMonitorService {
 
     /** The recent ingest feed, newest first. */
     public List<Map<String, Object>> recent(int limit) {
+        return recent(limit, 0L);
+    }
+
+    /**
+     * The recent ingest feed, newest first, limited to events at or after
+     * {@code sinceMs} (epoch millis; {@code <= 0} means no time bound). Events
+     * iterate newest-first, so iteration can stop at the first older event.
+     */
+    public List<Map<String, Object>> recent(int limit, long sinceMs) {
         int cap = Math.max(1, Math.min(limit, MAX_EVENTS));
         List<Map<String, Object>> out = new ArrayList<>();
         for (IngestEvent e : events) {
+            if (sinceMs > 0 && e.ts() < sinceMs) break;
             out.add(eventMap(e));
             if (out.size() >= cap) break;
         }
@@ -70,9 +80,20 @@ public class IngestionMonitorService {
 
     /** Per-sensor status + aggregate counters, over the retained window. */
     public Map<String, Object> summary() {
+        return summary(0L);
+    }
+
+    /**
+     * Per-sensor status + aggregate counters over the selected time window.
+     * {@code sinceMs} (epoch millis; {@code <= 0} means the full retained window)
+     * drops captures older than the cutoff so the "last 15m / 1h / 24h" views
+     * reflect only recent activity. Totals stay cumulative WITHIN the window.
+     */
+    public Map<String, Object> summary(long sinceMs) {
         long now = System.currentTimeMillis();
         // events iterate newest-first, so each group's list stays newest-first.
         Map<String, List<IngestEvent>> bySensor = events.stream()
+                .filter(e -> sinceMs <= 0 || e.ts() >= sinceMs)
                 .collect(Collectors.groupingBy(IngestEvent::sensorId, LinkedHashMap::new, Collectors.toList()));
 
         List<Map<String, Object>> sensors = new ArrayList<>();
@@ -146,7 +167,7 @@ public class IngestionMonitorService {
         out.put("windowAssets", aggAssets);
         out.put("windowAnomalies", aggAnomalies);
         out.put("protocols", new ArrayList<>(allProtocols));
-        out.put("windowEvents", events.size());
+        out.put("windowEvents", bySensor.values().stream().mapToInt(List::size).sum());
         out.put("retainedMax", MAX_EVENTS);
         return out;
     }
