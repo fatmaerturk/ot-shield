@@ -204,14 +204,17 @@ const anomalyToIOA = (a: BackendAnomaly): IOA => {
   };
 };
 
-// Drop duplicate indicators by id, keeping the first occurrence. detectIOAs now
-// emits deterministic ids (type + source + timestamp), so the same indicator
-// from the raw heuristics and the DPI engine collapses into one row.
+// Collapse repeats of the SAME indicator class between the SAME hosts into one
+// row, keyed by (type + source + destination) rather than exact id. A sustained
+// flood that still produced several rows (e.g. one per second, or rows left in
+// localStorage from an older build) therefore shows ONCE - "same alert repeated"
+// no longer appears. Falls back to id when the type is missing.
 const dedupeIoas = (list: IOA[]): IOA[] => {
   const seen = new Set<string>();
   return list.filter((i) => {
-    if (seen.has(i.id)) return false;
-    seen.add(i.id);
+    const key = i.type ? `${i.type}|${i.sourceIp || ''}|${i.destinationIp || ''}` : i.id;
+    if (seen.has(key)) return false;
+    seen.add(key);
     return true;
   });
 };
@@ -335,7 +338,9 @@ const Dashboard: React.FC = () => {
     try {
       const saved = localStorage.getItem('ioas');
       const parsed = saved ? JSON.parse(saved) : [];
-      return Array.isArray(parsed) ? parsed : [];
+      // Collapse any duplicates left by an older build so a cached list shows the
+      // same single-row-per-event view as a fresh analysis, without re-uploading.
+      return Array.isArray(parsed) ? dedupeIoas(parsed) : [];
     } catch {
       return [];
     }
