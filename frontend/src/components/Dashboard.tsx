@@ -1781,14 +1781,18 @@ const Dashboard: React.FC = () => {
 
       // Accumulate packet / protocol rates per 1-second bucket for DDoS + flood
       // detection. Bucket by whole SECOND (not millisecond) so the 100/s and 50/s
-      // thresholds actually mean per-second; the indicators themselves are emitted
-      // ONCE per bucket after the loop (see below), not per packet.
+      // thresholds actually mean per-second. The buckets are only used to measure
+      // the rate; after the loop they are collapsed into ONE indicator per source
+      // (and per protocol) for the whole capture - a sustained flood that spans
+      // many seconds is one event, not one row per second.
       const currentSecond = Math.floor(new Date(packet.timestamp).getTime() / 1000);
       const rateKey = `${packet.sourceIp}-${currentSecond}`;
       packetRates.set(rateKey, (packetRates.get(rateKey) || 0) + 1);
       if (!packetRateSample.has(rateKey)) packetRateSample.set(rateKey, packet);
 
-      const protocolKey = `${packet.protocol}-${currentSecond}`;
+      // Key the protocol-flood bucket by source too, so collapsing groups a real
+      // per-source flood (matching the single source -> destination shown).
+      const protocolKey = `${packet.sourceIp}-${packet.protocol}-${currentSecond}`;
       protocolRates.set(protocolKey, (protocolRates.get(protocolKey) || 0) + 1);
       if (!protocolRateSample.has(protocolKey)) protocolRateSample.set(protocolKey, packet);
 
@@ -1937,46 +1941,64 @@ const Dashboard: React.FC = () => {
       }
     });
 
-    // Emit ONE DDoS indicator per (source, 1-second window) that exceeded the
-    // per-second packet-rate threshold - not one per packet. A sustained burst
-    // therefore produces one indicator per second it was active, with the real
-    // peak rate as evidence, instead of ~one indicator per packet.
+    // Collapse the per-second rate buckets into ONE DDoS indicator per source for
+    // the whole capture. A flood spanning N seconds is a single event, reported
+    // with its peak per-second rate and how many seconds it stayed over the
+    // threshold - not N separate rows (which looked like the "same alert repeated").
+    const ddosBySource = new Map<string, { peak: number; seconds: number; sample: PacketInfo }>();
     packetRates.forEach((count, key) => {
       if (count <= highRateThreshold) return;
       const p = packetRateSample.get(key);
       if (!p) return;
+      const agg = ddosBySource.get(p.sourceIp);
+      if (!agg) ddosBySource.set(p.sourceIp, { peak: count, seconds: 1, sample: p });
+      else { agg.seconds += 1; if (count > agg.peak) { agg.peak = count; agg.sample = p; } }
+    });
+    ddosBySource.forEach((agg, src) => {
+      const p = agg.sample;
+      const span = agg.seconds > 1 ? `, sustained across ${agg.seconds} seconds` : '';
       detectedIOAs.push({
-        id: `${key}-ddos-rate`,
+        id: `${src}-ddos-rate`,
         timestamp: p.timestamp,
         sourceIp: p.sourceIp,
         destinationIp: p.destinationIp,
         type: 'Potential DDoS Attack (High Packet Rate)',
         severity: 'critical',
         description: 'Extremely high packet rate detected from source IP',
-        evidence: `Packet rate of ${count} packets in one second from ${p.sourceIp}`,
+        evidence: `Peak packet rate of ${agg.peak} packets/second from ${src}${span}`,
         mitreTactic: 'Impact',
         mitreTechnique: 'Network Denial of Service',
         mitreId: 'T1498'
       });
     });
 
-    // Emit ONE protocol-flood indicator per (protocol, 1-second window) that
-    // exceeded the per-second protocol threshold - again once per bucket, with
-    // the peak per-second rate, instead of one indicator per flooding packet.
+    // Collapse the per-second protocol-flood buckets into ONE indicator per
+    // (source, protocol) for the whole capture, same reasoning as DDoS above.
+    // The bucket key is `${src}-${protocol}-${second}`, so the group key is the
+    // key with the trailing `-${second}` dropped.
+    const floodByKey = new Map<string, { peak: number; seconds: number; sample: PacketInfo }>();
     protocolRates.forEach((count, key) => {
       if (count <= protocolThreshold) return;
       const p = protocolRateSample.get(key);
       if (!p) return;
+      const groupKey = key.slice(0, key.lastIndexOf('-')); // drop the second bucket
+      const agg = floodByKey.get(groupKey);
+      if (!agg) floodByKey.set(groupKey, { peak: count, seconds: 1, sample: p });
+      else { agg.seconds += 1; if (count > agg.peak) { agg.peak = count; agg.sample = p; } }
+    });
+    floodByKey.forEach((agg, groupKey) => {
+      const p = agg.sample;
       const isSynFlood = p.protocol === 'TCP' && p.flags.includes('S');
+      const span = agg.seconds > 1 ? `, sustained across ${agg.seconds} seconds` : '';
       detectedIOAs.push({
-        id: `${key}-ddos-protocol`,
+        id: `${groupKey}-ddos-protocol`,
         timestamp: p.timestamp,
         sourceIp: p.sourceIp,
         destinationIp: p.destinationIp,
         type: `Potential ${p.protocol} Flood Attack`,
         severity: 'high',
         description: `High rate of ${p.protocol} packets detected`,
-        evidence: `${p.protocol} packet rate of ${count} packets in one second`,
+        evidence: `Peak ${p.protocol} rate of ${agg.peak} packets/second from ${p.sourceIp}${span}`,
         mitreTactic: 'Impact',
         mitreTechnique: 'Network Denial of Service',
         mitreId: isSynFlood ? 'T1498.001' :
