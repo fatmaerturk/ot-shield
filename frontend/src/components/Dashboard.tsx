@@ -3,7 +3,7 @@ import { useNavigate } from 'react-router-dom';
 import { useDropzone } from 'react-dropzone';
 import { Network, DataSet } from 'vis-network/standalone';
 import api from '../services/api';
-import { motion } from 'framer-motion';
+import { motion, AnimatePresence } from 'framer-motion';
 import { SunIcon, MoonIcon, BellIcon } from '@heroicons/react/24/solid';
 import { ExclamationCircleIcon, InformationCircleIcon, XMarkIcon, BugAntIcon, ShieldCheckIcon } from '@heroicons/react/24/outline';
 import { Pie, Bar, Doughnut } from 'react-chartjs-2';
@@ -296,6 +296,13 @@ const Dashboard: React.FC = () => {
   // refetches - the dissected packets persist as DpiEvents and become new
   // observed-connection edges, which the topology must reload to show.
   const [topoReloadKey, setTopoReloadKey] = useState<number>(0);
+  // Function-code drill-down: clicking a slice of the Protocol Distribution pie
+  // opens this capture's REAL function-code histogram for that protocol (from
+  // /api/dpi/function-stats, scoped to the pcap session - no synthesized data).
+  const [fcProtocol, setFcProtocol] = useState<string | null>(null);
+  const [fcStats, setFcStats] = useState<Array<{ functionCode: string; functionName: string; count: number }>>([]);
+  const [fcLoading, setFcLoading] = useState<boolean>(false);
+  const [fcError, setFcError] = useState<string | null>(null);
   const networkContainer = useRef<HTMLDivElement>(null);
   const [network, setNetwork] = useState<Network | null>(null);
   const [filterText, setFilterText] = useState<string>('');
@@ -2176,6 +2183,35 @@ const Dashboard: React.FC = () => {
     return counts;
   }, [safePacketInfos]);
 
+  // Drill into a protocol's REAL function-code histogram for this capture. Backs
+  // the click-to-expand panel under the Protocol Distribution pie. Scoped to the
+  // pcap session so it shows only the uploaded capture; all rows come straight
+  // from the DPI dissectors (/api/dpi/function-stats), never synthesized.
+  const openFunctionCodes = useCallback(async (protocol: string) => {
+    if (!protocol) return;
+    setFcProtocol(protocol);
+    setFcStats([]);
+    setFcError(null);
+    setFcLoading(true);
+    try {
+      const params = new URLSearchParams();
+      if (pcapSessionId) params.set('pcapSessionId', pcapSessionId);
+      const res = await api.get<Array<{ protocol: string; functionCode: string; functionName: string; count: number }>>(
+        `/api/dpi/function-stats?${params.toString()}`
+      );
+      const rows = Array.isArray(res.data) ? res.data : [];
+      const forProto = rows
+        .filter(r => (r.protocol || '').toUpperCase() === protocol.toUpperCase())
+        .map(r => ({ functionCode: r.functionCode || '-', functionName: r.functionName || 'Unknown', count: r.count || 0 }))
+        .sort((a, b) => b.count - a.count);
+      setFcStats(forProto);
+    } catch {
+      setFcError('Function-code details could not be loaded (DPI data is produced only for ICS protocols).');
+    } finally {
+      setFcLoading(false);
+    }
+  }, [pcapSessionId]);
+
   /**
    * House palette for the dashboard charts. Four tones pulled from the
    * violet/fuchsia/pink/rose hero gradient, plus two high-contrast
@@ -2476,7 +2512,7 @@ const Dashboard: React.FC = () => {
       <div className="grid grid-cols-1 lg:grid-cols-4 gap-4">
         <Panel
           title="Protocol Distribution"
-          subtitle="Share of captured traffic per protocol"
+          subtitle="Share per protocol - click a slice for its function codes"
           icon={<Icon.Activity className="w-5 h-5" />}
           className="lg:col-span-1"
         >
@@ -2492,6 +2528,19 @@ const Dashboard: React.FC = () => {
                   // solid-filled look the default Pie has; keeps the
                   // palette feeling airy next to the violet hero.
                   ...chartChrome,
+                  // Click a slice to drill into that protocol's real function
+                  // codes for this capture (panel below). Cursor turns into a
+                  // pointer over a slice so the interaction is discoverable.
+                  onClick: (_evt, elements) => {
+                    const idx = elements?.[0]?.index;
+                    if (idx == null) return;
+                    const label = (protocolChartData.labels as string[])[idx];
+                    if (label) openFunctionCodes(label);
+                  },
+                  onHover: (evt, elements) => {
+                    const tgt = evt?.native?.target as HTMLElement | undefined;
+                    if (tgt) tgt.style.cursor = elements && elements.length ? 'pointer' : 'default';
+                  },
                   plugins: {
                     ...chartChrome.plugins,
                     legend: {
@@ -2599,6 +2648,105 @@ const Dashboard: React.FC = () => {
           <PurdueFlowWidget stats={kpiStats} />
         </Panel>
       </div>
+
+      {/* --- 1b) Function-code drill-down (opens on a Protocol pie click) --- */}
+      <AnimatePresence initial={false}>
+        {fcProtocol && (
+          <motion.div
+            key={fcProtocol}
+            initial={{ opacity: 0, height: 0 }}
+            animate={{ opacity: 1, height: 'auto' }}
+            exit={{ opacity: 0, height: 0 }}
+            transition={{ duration: 0.35, ease: 'easeOut' }}
+            className="overflow-hidden"
+          >
+            <div className="rounded-2xl ring-1 ring-violet-300/60 bg-gradient-to-br from-violet-50 to-white shadow-sm p-5">
+              {/* header */}
+              <div className="flex items-center justify-between mb-4">
+                <div className="flex items-center gap-2.5">
+                  <span className="w-8 h-8 rounded-xl bg-gradient-to-br from-violet-500 to-fuchsia-500 flex items-center justify-center">
+                    <Icon.Activity className="w-4 h-4 text-white" />
+                  </span>
+                  <div>
+                    <div className="text-sm font-bold text-slate-900">
+                      Function Codes <span className="text-violet-600">· {fcProtocol}</span>
+                    </div>
+                    <div className="text-[11px] text-slate-500">
+                      Real DPI-dissected function codes for this capture
+                      {pcapSessionId ? '' : ' (no capture session - showing all stored DPI traffic)'}
+                    </div>
+                  </div>
+                </div>
+                <button
+                  onClick={() => setFcProtocol(null)}
+                  className="text-slate-400 hover:text-slate-700 transition"
+                  aria-label="Close function-code details"
+                >
+                  <XMarkIcon className="w-5 h-5" />
+                </button>
+              </div>
+
+              {/* body */}
+              {fcLoading ? (
+                <div className="flex items-center gap-2 text-sm text-slate-500 py-6 pl-1">
+                  <span className="w-2 h-2 rounded-full bg-violet-500 animate-ping" />
+                  Decoding function codes...
+                </div>
+              ) : fcError ? (
+                <div className="rounded-xl bg-amber-500/10 ring-1 ring-amber-500/30 px-4 py-3 text-xs text-amber-700">
+                  {fcError}
+                </div>
+              ) : fcStats.length === 0 ? (
+                <div className="rounded-xl bg-slate-500/5 ring-1 ring-slate-200 px-4 py-3 text-xs text-slate-500">
+                  No function-code detail for <span className="font-semibold">{fcProtocol}</span> in this capture.
+                  Function codes are dissected only for ICS protocols (MODBUS, IEC-104, S7, DNP3, EtherNet/IP, ...).
+                </div>
+              ) : (
+                <div className="space-y-2 font-mono">
+                  {(() => {
+                    const maxCount = Math.max(...fcStats.map(s => s.count), 1);
+                    const total = fcStats.reduce((a, s) => a + s.count, 0) || 1;
+                    return fcStats.map((s, i) => {
+                      const pct = (s.count / maxCount) * 100;
+                      const share = ((s.count / total) * 100).toFixed(1);
+                      return (
+                        <motion.div
+                          key={`${s.functionCode}-${i}`}
+                          initial={{ opacity: 0, x: -10 }}
+                          animate={{ opacity: 1, x: 0 }}
+                          transition={{ delay: i * 0.05, duration: 0.25, ease: 'easeOut' }}
+                          className="group"
+                        >
+                          <div className="flex items-center gap-3">
+                            <span className="shrink-0 px-2 py-0.5 rounded-md bg-violet-600 text-white text-[11px] font-bold tracking-wide tabular-nums">
+                              {s.functionCode}
+                            </span>
+                            <span className="flex-1 truncate text-xs text-slate-700 group-hover:text-slate-900 transition">
+                              {s.functionName}
+                            </span>
+                            <span className="shrink-0 text-[11px] text-slate-500 tabular-nums">
+                              {s.count.toLocaleString()} <span className="text-slate-400">({share}%)</span>
+                            </span>
+                          </div>
+                          {/* animated bar */}
+                          <div className="mt-1 ml-[3.25rem] h-1.5 rounded-full bg-slate-200/70 overflow-hidden">
+                            <motion.div
+                              initial={{ width: 0 }}
+                              animate={{ width: `${pct}%` }}
+                              transition={{ delay: i * 0.05 + 0.1, duration: 0.45, ease: 'easeOut' }}
+                              className="h-full rounded-full bg-gradient-to-r from-violet-500 to-fuchsia-500"
+                            />
+                          </div>
+                        </motion.div>
+                      );
+                    });
+                  })()}
+                </div>
+              )}
+            </div>
+          </motion.div>
+        )}
+      </AnimatePresence>
 
       {/* --- 2) Sekme Navigasyonu --- */}
       <div className="bg-white rounded-2xl ring-1 ring-slate-200/70 shadow-sm p-2">
