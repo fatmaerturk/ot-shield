@@ -4,14 +4,14 @@ import { useNavigate } from 'react-router-dom';
 import { Line, Bar } from 'react-chartjs-2';
 import '../chartSetup'; // chart.js dark-theme defaults (kept out of the main bundle)
 import {
-  Chart as ChartJS, CategoryScale, LinearScale, PointElement, LineElement,
+  Chart as ChartJS, CategoryScale, LinearScale, LogarithmicScale, PointElement, LineElement,
   BarElement, Filler, Tooltip, Legend,
 } from 'chart.js';
 import { ingestionService, IngestionSummary, IngestEvent } from '../services/ingestionService';
 import DecodedPacketsPanel from './DecodedPacketsPanel';
 import { PageHero, Panel, Icon, pageContainer, pageItem } from './theme';
 
-ChartJS.register(CategoryScale, LinearScale, PointElement, LineElement, BarElement, Filler, Tooltip, Legend);
+ChartJS.register(CategoryScale, LinearScale, LogarithmicScale, PointElement, LineElement, BarElement, Filler, Tooltip, Legend);
 
 // House palette, matching the dashboard charts (violet/fuchsia hero gradient
 // plus high-contrast accents). Grey is reserved for chart chrome, not data.
@@ -190,15 +190,6 @@ const IngestionSensors: React.FC = () => {
     };
   }, [events]);
 
-  const lineOpts = {
-    responsive: true, maintainAspectRatio: false,
-    plugins: { legend: { display: false }, tooltip: tooltipStyle },
-    scales: {
-      x: { grid: { display: false }, ticks: { color: PAL.tick, font: { size: 10 }, maxRotation: 0, autoSkip: true, maxTicksLimit: 6 } },
-      y: { beginAtZero: true, grid: { color: PAL.grid }, ticks: { color: PAL.tick, font: { size: 10 }, precision: 0 } },
-    },
-  } as const;
-
   const stackedOpts = {
     responsive: true, maintainAspectRatio: false,
     plugins: { legend: { display: true, position: 'bottom' as const, labels: { color: '#C9BEDC', boxWidth: 10, font: { size: 11 } } }, tooltip: tooltipStyle },
@@ -213,6 +204,34 @@ const IngestionSensors: React.FC = () => {
     plugins: { legend: { display: false }, tooltip: tooltipStyle },
     scales: {
       x: { beginAtZero: true, grid: { color: PAL.grid }, ticks: { color: PAL.tick, font: { size: 10 }, precision: 0 } },
+      y: { grid: { display: false }, ticks: { color: '#9A8CB3', font: { size: 11 } } },
+    },
+  } as const;
+
+  // Only label clean powers of ten so a logarithmic axis stays readable.
+  const logTick = (v: string | number): string => {
+    const n = Number(v);
+    if (!n || n <= 0) return '';
+    return Number.isInteger(Math.log10(n)) ? n.toLocaleString() : '';
+  };
+
+  // Log-scaled variants: a single huge capture (e.g. a ~1M-packet file) otherwise
+  // flattens every smaller capture to the baseline. A logarithmic value axis keeps
+  // both the giant and a 403-packet capture visible at once - no data is dropped.
+  const lineLogOpts = {
+    responsive: true, maintainAspectRatio: false,
+    plugins: { legend: { display: false }, tooltip: tooltipStyle },
+    scales: {
+      x: { grid: { display: false }, ticks: { color: PAL.tick, font: { size: 10 }, maxRotation: 0, autoSkip: true, maxTicksLimit: 6 } },
+      y: { type: 'logarithmic' as const, grid: { color: PAL.grid }, ticks: { color: PAL.tick, font: { size: 10 }, callback: logTick } },
+    },
+  } as const;
+
+  const barYLogOpts = {
+    indexAxis: 'y' as const, responsive: true, maintainAspectRatio: false,
+    plugins: { legend: { display: false }, tooltip: tooltipStyle },
+    scales: {
+      x: { type: 'logarithmic' as const, grid: { color: PAL.grid }, ticks: { color: PAL.tick, font: { size: 10 }, callback: logTick } },
       y: { grid: { display: false }, ticks: { color: '#9A8CB3', font: { size: 11 } } },
     },
   } as const;
@@ -308,8 +327,8 @@ const IngestionSensors: React.FC = () => {
           icon={<Icon.Activity className="w-4 h-4" />}
         >
           <div className="grid grid-cols-1 lg:grid-cols-2 gap-4">
-            <ChartCard title="Ingest throughput" hint="packets / capture" loading={loading} ready={hasCaptures}>
-              <Line data={throughputData} options={lineOpts} />
+            <ChartCard title="Ingest throughput" hint="packets / capture · log" loading={loading} ready={hasCaptures}>
+              <Line data={throughputData} options={lineLogOpts} />
             </ChartCard>
             <ChartCard title="Findings per capture" hint="new assets + anomalies" loading={loading} ready={hasCaptures}>
               <Bar data={findingsData} options={stackedOpts} />
@@ -317,7 +336,7 @@ const IngestionSensors: React.FC = () => {
             <ChartCard title="Protocol coverage" hint="captures carrying each protocol" loading={loading} ready={!loading && protocolData.count > 0}>
               <Bar data={protocolData.data} options={barYOpts} />
             </ChartCard>
-            <ChartCard title="Per-sensor volume" hint="total packets by sensor" loading={loading} ready={!loading && sensors.length > 0}>
+            <ChartCard title="Per-sensor volume" hint="total packets by sensor · log" loading={loading} ready={!loading && sensors.length > 0}>
               <Bar
                 data={{
                   labels: sensors.map((s) => s.sensorId),
@@ -327,7 +346,7 @@ const IngestionSensors: React.FC = () => {
                     borderRadius: 4, maxBarThickness: 18,
                   }],
                 }}
-                options={barYOpts}
+                options={barYLogOpts}
               />
             </ChartCard>
           </div>
