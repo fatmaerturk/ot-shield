@@ -1,15 +1,20 @@
 package com.safetech.otshield.service;
 
+import com.safetech.otshield.model.IngestionEvent;
+import com.safetech.otshield.repository.IngestionEventRepository;
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
+import org.springframework.data.domain.PageRequest;
 import org.springframework.stereotype.Service;
 
 import java.util.ArrayList;
-import java.util.Deque;
+import java.util.Arrays;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
 import java.util.TreeSet;
-import java.util.concurrent.ConcurrentLinkedDeque;
+import java.util.UUID;
 import java.util.stream.Collectors;
 
 /**
@@ -20,13 +25,17 @@ import java.util.stream.Collectors;
  * with an {@code X-Sensor-Id} header; manual browser uploads show up as the
  * {@code manual-upload} sensor.
  *
- * In-memory + bounded (lost on restart, repopulates within one rotation window
- * as sensors keep POSTing). A durable ingestion_events table is the later step.
+ * Durable: each upload is persisted to {@code ingestion_events} (one row), so the
+ * feed and its counters survive restarts and stay in step with the durable
+ * {@code dpi_events} that back the Decoded-packets window totals. (It used to be
+ * in-memory only, which reset on every restart and diverged from the DB.)
  */
 @Service
 public class IngestionMonitorService {
 
-    /** How many recent ingest events to retain for the feed + rolling windows. */
+    private static final Logger log = LoggerFactory.getLogger(IngestionMonitorService.class);
+
+    /** How many recent ingest events to consider for the feed when no time window is set. */
     public static final int MAX_EVENTS = 500;
     /** A sensor is "online" if it uploaded within this window. */
     private static final long ONLINE_WINDOW_MS = 180_000L; // 3 min
@@ -37,8 +46,11 @@ public class IngestionMonitorService {
                               int packets, boolean parsed, int newAssets, int newAnomalies,
                               List<String> protocols) {}
 
-    // Newest first (addFirst); bounded by MAX_EVENTS.
-    private final Deque<IngestEvent> events = new ConcurrentLinkedDeque<>();
+    private final IngestionEventRepository repository;
+
+    public IngestionMonitorService(IngestionEventRepository repository) {
+        this.repository = repository;
+    }
 
     private static String nz(String s) { return (s == null || s.isBlank()) ? "" : s.trim(); }
 
@@ -51,10 +63,51 @@ public class IngestionMonitorService {
         List<String> protos = (protocols == null) ? List.of()
                 : protocols.stream().filter(p -> p != null && !p.isBlank())
                         .map(String::trim).distinct().collect(Collectors.toList());
-        events.addFirst(new IngestEvent(System.currentTimeMillis(), sid, nz(host), nz(iface),
-                nz(remoteIp), nz(filename), Math.max(0, bytes), Math.max(0, packets), parsed,
-                Math.max(0, newAssets), Math.max(0, newAnomalies), protos));
-        while (events.size() > MAX_EVENTS) events.pollLast();
+
+        IngestionEvent e = new IngestionEvent();
+        e.setId(UUID.randomUUID().toString());
+        e.setTs(System.currentTimeMillis());
+        e.setSensorId(sid);
+        e.setHost(nz(host));
+        e.setIface(nz(iface));
+        e.setRemoteIp(nz(remoteIp));
+        e.setFilename(nz(filename));
+        e.setBytes(Math.max(0, bytes));
+        e.setPackets(Math.max(0, packets));
+        e.setParsed(parsed);
+        e.setNewAssets(Math.max(0, newAssets));
+        e.setNewAnomalies(Math.max(0, newAnomalies));
+        e.setProtocolsCsv(String.join(",", protos));
+        try {
+            repository.save(e);
+        } catch (Exception ex) {
+            // Never let feed persistence break the upload pipeline.
+            log.warn("Failed to persist ingestion event for {}: {}", e.getFilename(), ex.toString());
+        }
+    }
+
+    /**
+     * Load the base event list, newest-first, as records for aggregation.
+     * A positive {@code sinceMs} returns every event in that window; otherwise the
+     * most recent {@link #MAX_EVENTS} (keeps the "all" view bounded as before).
+     */
+    private List<IngestEvent> load(long sinceMs) {
+        List<IngestionEvent> rows = sinceMs > 0
+                ? repository.findByTsGreaterThanEqualOrderByTsDesc(sinceMs)
+                : repository.findByOrderByTsDesc(PageRequest.of(0, MAX_EVENTS));
+        List<IngestEvent> out = new ArrayList<>(rows.size());
+        for (IngestionEvent e : rows) out.add(toRecord(e));
+        return out;
+    }
+
+    private IngestEvent toRecord(IngestionEvent e) {
+        String csv = e.getProtocolsCsv();
+        List<String> protos = (csv == null || csv.isBlank()) ? List.of()
+                : Arrays.stream(csv.split(",")).map(String::trim).filter(s -> !s.isBlank())
+                        .collect(Collectors.toList());
+        return new IngestEvent(e.getTs(), e.getSensorId(), nz(e.getHost()), nz(e.getIface()),
+                nz(e.getRemoteIp()), nz(e.getFilename()), e.getBytes(), e.getPackets(), e.isParsed(),
+                e.getNewAssets(), e.getNewAnomalies(), protos);
     }
 
     /** The recent ingest feed, newest first. */
@@ -64,14 +117,12 @@ public class IngestionMonitorService {
 
     /**
      * The recent ingest feed, newest first, limited to events at or after
-     * {@code sinceMs} (epoch millis; {@code <= 0} means no time bound). Events
-     * iterate newest-first, so iteration can stop at the first older event.
+     * {@code sinceMs} (epoch millis; {@code <= 0} means no time bound).
      */
     public List<Map<String, Object>> recent(int limit, long sinceMs) {
         int cap = Math.max(1, Math.min(limit, MAX_EVENTS));
         List<Map<String, Object>> out = new ArrayList<>();
-        for (IngestEvent e : events) {
-            if (sinceMs > 0 && e.ts() < sinceMs) break;
+        for (IngestEvent e : load(sinceMs)) {
             out.add(eventMap(e));
             if (out.size() >= cap) break;
         }
@@ -91,9 +142,9 @@ public class IngestionMonitorService {
      */
     public Map<String, Object> summary(long sinceMs) {
         long now = System.currentTimeMillis();
-        // events iterate newest-first, so each group's list stays newest-first.
+        List<IngestEvent> events = load(sinceMs);
+        // events are newest-first, so each group's list stays newest-first.
         Map<String, List<IngestEvent>> bySensor = events.stream()
-                .filter(e -> sinceMs <= 0 || e.ts() >= sinceMs)
                 .collect(Collectors.groupingBy(IngestEvent::sensorId, LinkedHashMap::new, Collectors.toList()));
 
         List<Map<String, Object>> sensors = new ArrayList<>();
@@ -167,7 +218,7 @@ public class IngestionMonitorService {
         out.put("windowAssets", aggAssets);
         out.put("windowAnomalies", aggAnomalies);
         out.put("protocols", new ArrayList<>(allProtocols));
-        out.put("windowEvents", bySensor.values().stream().mapToInt(List::size).sum());
+        out.put("windowEvents", events.size());
         out.put("retainedMax", MAX_EVENTS);
         return out;
     }

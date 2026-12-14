@@ -525,7 +525,7 @@ const IngestionSensors: React.FC = () => {
       <motion.div variants={pageItem}>
         <Panel
           title="Recent captures"
-          subtitle={loading ? 'Loading feed…' : 'Each row is one uploaded capture that ran the pipeline'}
+          subtitle={loading ? 'Loading feed…' : 'Each row is one uploaded capture that ran the pipeline. Packets = raw frames; a capture dissects into a different number of decoded PDUs (see Decoded packets).'}
           icon={<Icon.Activity className="w-4 h-4" />}
         >
           <div className="overflow-y-auto max-h-[50vh] rounded-lg ring-1 ring-slate-100">

@@ -265,6 +265,10 @@ const DecodedPacketsPanel: React.FC<{ windowMs?: number; windowLabel?: string }>
         <Stat label="Writes" value={!winStats ? '-' : winStats.writes.toLocaleString()} tone="text-amber-600" />
         <Stat label="Exceptions" value={!winStats ? '-' : winStats.exceptions.toLocaleString()} tone={winStats && winStats.exceptions ? 'text-rose-600' : 'text-slate-800'} />
       </div>
+      <p className="text-[11px] text-slate-400 -mt-1 mb-3">
+        A <span className="font-semibold text-slate-500">PDU</span> is one decoded protocol message, not a raw packet - so this differs from the
+        {' '}<span className="font-semibold text-slate-500">Packets</span> count in Recent captures (one capture's packets dissect into a different number of PDUs; non-protocol packets like TCP handshakes produce none).
+      </p>
 
       {/* Filters */}
       <div className="flex flex-wrap items-center gap-1.5 mb-3">
