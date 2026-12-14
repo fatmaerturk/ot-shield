@@ -96,6 +96,15 @@ public class PcapAnalysisService {
     // OT hosts that speak an industrial protocol on a non-standard port (or were
     // first seen on a TCP handshake) from defaulting to LEVEL_3 (Enterprise).
     private final Map<String, Integer> runIpIcsLevel = new HashMap<>();
+    // Per-run set of device IPs detected as industrial-DMZ boundary hosts: a host
+    // that exchanges traffic with BOTH the OT side and the IT/enterprise side
+    // across a subnet boundary (historian, OPC tunnel, jump host, patch server).
+    private final Set<String> runDmzBridgeIps = new HashSet<>();
+    // Location hint stamped on a detected DMZ host so the topology groups it in
+    // the Industrial DMZ zone (the frontend reads a DMZ/perimeter keyword from
+    // the asset location). Marked "inferred" so it is never mistaken for an
+    // operator-entered location.
+    private static final String DMZ_LOCATION_HINT = "Industrial DMZ (inferred - OT/IT bridge)";
     // A MAC that is the source for more than this many distinct IPs is treated as
     // a forwarding router/switch, not a single host.
     private static final int ROUTER_MAC_IP_THRESHOLD = 4;
@@ -623,6 +632,33 @@ public class PcapAnalysisService {
     private void recordIcsLevel(String ip, int lvl) {
         if (ip == null || ip.isEmpty() || lvl < 0) return;
         runIpIcsLevel.merge(ip, lvl, Math::min);
+    }
+
+    /** True for a plausible unicast IPv4 host (not loopback, link-local, multicast or broadcast). */
+    private static boolean looksLikeRoutableHost(String ip) {
+        if (ip == null) return false;
+        String[] parts = ip.split("\\.");
+        if (parts.length != 4) return false; // not dotted-quad IPv4 (IPv6/hostname)
+        try {
+            int a = Integer.parseInt(parts[0]);
+            int b = Integer.parseInt(parts[1]);
+            int d = Integer.parseInt(parts[3]);
+            if (a <= 0 || a >= 224) return false;   // 0.x, multicast, reserved/broadcast
+            if (a == 127) return false;             // loopback
+            if (a == 169 && b == 254) return false; // link-local
+            if (d == 0 || d == 255) return false;   // network / broadcast address
+            return true;
+        } catch (NumberFormatException e) {
+            return false;
+        }
+    }
+
+    /** True when two IPv4 addresses share a /24 (first three octets). Non-IPv4
+     *  inputs return true so they are skipped by cross-subnet bridge detection. */
+    private static boolean sameSubnet24(String a, String b) {
+        int ia = a.lastIndexOf('.'), ib = b.lastIndexOf('.');
+        if (ia < 0 || ib < 0) return true;
+        return a.substring(0, ia).equals(b.substring(0, ib));
     }
 
     private static String purdueLabel(int lvl) {
@@ -1609,6 +1645,45 @@ public class PcapAnalysisService {
             recordIcsLevel(clientIp, Math.min(3, serverLvl + 1)); // supervisory, never pushed to enterprise
         }
 
+        // Pre-pass 1c: industrial DMZ via cross-subnet bridge detection. A host
+        // that exchanges traffic with BOTH the OT side (a control/supervisory
+        // peer, level 0-2) and the IT/enterprise side (an operations/enterprise
+        // peer or a plain IT host) ACROSS a subnet boundary is a boundary device:
+        // a historian, OPC tunnel, jump host or patch server on the DMZ. Only
+        // cross-/24 flows count (intra-subnet OT chatter is not a boundary), and
+        // a field controller (level 0/1) is never reclassified as DMZ. Needs
+        // runIpIcsLevel (pre-pass 1b) to be fully populated first.
+        runDmzBridgeIps.clear();
+        Set<String> otBridge = new HashSet<>();
+        Set<String> itBridge = new HashSet<>();
+        for (PacketInfo p : packets) {
+            String sIp = p.getSourceIp(), dIp = p.getDestinationIp();
+            if (sIp == null || dIp == null) continue;
+            if (!looksLikeRoutableHost(sIp) || !looksLikeRoutableHost(dIp)) continue;
+            if (sameSubnet24(sIp, dIp)) continue; // boundary-crossing flows only
+            Integer ls = runIpIcsLevel.get(sIp);
+            Integer ld = runIpIcsLevel.get(dIp);
+            boolean sOt = ls != null && ls <= 2;
+            boolean sEnt = ls == null || ls >= 3;
+            boolean dOt = ld != null && ld <= 2;
+            boolean dEnt = ld == null || ld >= 3;
+            // Attribute each endpoint by the side its peer sits on.
+            if (dOt) otBridge.add(sIp);
+            if (dEnt) itBridge.add(sIp);
+            if (sOt) otBridge.add(dIp);
+            if (sEnt) itBridge.add(dIp);
+        }
+        for (String ip : otBridge) {
+            if (!itBridge.contains(ip)) continue;      // must straddle both sides
+            Integer lvl = runIpIcsLevel.get(ip);
+            if (lvl != null && lvl <= 1) continue;     // field controller, never DMZ
+            runDmzBridgeIps.add(ip);
+        }
+        if (!runDmzBridgeIps.isEmpty()) {
+            logger.info("DMZ bridge detection: {} host(s) straddle the OT/IT boundary across subnets",
+                    runDmzBridgeIps.size());
+        }
+
         // Pre-pass 2: attach any device-identity (vendor/model) read from a
         // device-id exchange to the responding device's IP, so the asset carries
         // the real identity no matter which packet first triggered discovery.
@@ -1838,10 +1913,23 @@ public class PcapAnalysisService {
         // like dpi.unauthorized_write that depend on Purdue levels stay silent
         // because every auto-detected asset defaults to LEVEL_3.
         Asset.PurdueLevel purdueLevel = inferPurdueLevel(level, ipAddress);
-        
+        // Industrial DMZ: a host bridging the OT and IT sides across subnets sits
+        // on the DMZ (L3.5). Promote it so the topology groups it there, but never
+        // reclassify a field controller (L0/L1) - a PLC talking to a historian is
+        // still a PLC.
+        boolean isDmzBridge = runDmzBridgeIps.contains(ipAddress)
+                && purdueLevel != Asset.PurdueLevel.LEVEL_0
+                && purdueLevel != Asset.PurdueLevel.LEVEL_1;
+        if (isDmzBridge) {
+            purdueLevel = Asset.PurdueLevel.LEVEL_4; // industrial DMZ
+        }
+
         asset.setAssetType(assetType);
         asset.setAssetCategory(assetCategory);
         asset.setPurdueLevel(purdueLevel);
+        if (isDmzBridge) {
+            asset.setLocation(DMZ_LOCATION_HINT); // routes the node into the DMZ zone
+        }
         
         // Manufacturer and model information
         asset.setManufacturer(manufacturer != null ? manufacturer : "Unknown");
@@ -2101,11 +2189,24 @@ public class PcapAnalysisService {
                         && (current == null || current == Asset.PurdueLevel.LEVEL_3)) {
                     target = levelEnum(roleLvl);
                 }
+                // Industrial DMZ bridge wins (except over a field controller),
+                // and also stamps the DMZ location hint so the node joins the
+                // DMZ zone in the topology.
+                boolean dmz = runDmzBridgeIps.contains(ipAddress)
+                        && current != Asset.PurdueLevel.LEVEL_0
+                        && current != Asset.PurdueLevel.LEVEL_1;
+                if (dmz) target = Asset.PurdueLevel.LEVEL_4;
                 if (target == null) return;    // no better signal - leave it alone
-                if (current == target) return; // already correct
-                logger.info("Upgrading Purdue level for asset {} ({}): {} -> {}",
-                        dto.getId(), ipAddress, current, target);
+                boolean levelChange = current != target;
+                boolean locationChange = dmz
+                        && (dto.getLocation() == null || dto.getLocation().isBlank());
+                if (!levelChange && !locationChange) return; // already correct
+                logger.info("Upgrading Purdue level for asset {} ({}): {} -> {}{}",
+                        dto.getId(), ipAddress, current, target, dmz ? " [DMZ bridge]" : "");
                 dto.setPurdueLevel(target);
+                if (locationChange) {
+                    dto.setLocation(DMZ_LOCATION_HINT);
+                }
                 // Keep tags consistent so downstream consumers (filters,
                 // reports) don't see a stale `level_3` tag on an L2 asset.
                 if (dto.getTags() != null) {
