@@ -191,6 +191,39 @@ public interface DpiEventRepository extends JpaRepository<DpiEvent, String> {
     );
 
     /**
+     * Real cumulative [total, writes, exceptions] for the "Decoded packets"
+     * stat tiles, bounded to events ingested at or after {@code since} (on
+     * {@code createdAt}, matching the Live Ingestion window selector). Unlike the
+     * row feed this is a true count, not the capped 120-row sample - callers
+     * cache it (COUNT over the large table), since the panel polls every 5s.
+     */
+    @Query("""
+            SELECT COUNT(e),
+              SUM(CASE WHEN e.isWrite = true THEN 1L ELSE 0L END),
+              SUM(CASE WHEN e.isException = true THEN 1L ELSE 0L END)
+            FROM DpiEvent e
+            WHERE (CAST(:protocol AS string) IS NULL OR e.protocol = :protocol)
+              AND (CAST(:since AS timestamp) IS NULL OR e.createdAt >= :since)
+            """)
+    List<Object[]> windowStats(@Param("protocol") String protocol, @Param("since") LocalDateTime since);
+
+    /** Distinct source IPs in the window (unioned with destinations for the endpoint count). */
+    @Query("""
+            SELECT DISTINCT e.sourceIp FROM DpiEvent e
+            WHERE (CAST(:protocol AS string) IS NULL OR e.protocol = :protocol)
+              AND (CAST(:since AS timestamp) IS NULL OR e.createdAt >= :since)
+            """)
+    List<String> distinctSourcesSince(@Param("protocol") String protocol, @Param("since") LocalDateTime since);
+
+    /** Distinct destination IPs in the window (unioned with sources for the endpoint count). */
+    @Query("""
+            SELECT DISTINCT e.destinationIp FROM DpiEvent e
+            WHERE (CAST(:protocol AS string) IS NULL OR e.protocol = :protocol)
+              AND (CAST(:since AS timestamp) IS NULL OR e.createdAt >= :since)
+            """)
+    List<String> distinctDestinationsSince(@Param("protocol") String protocol, @Param("since") LocalDateTime since);
+
+    /**
      * Function-code histogram for every PDU touching a given IP (as source or
      * destination). Used when the user clicks a single node.
      */

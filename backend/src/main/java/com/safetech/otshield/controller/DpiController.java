@@ -77,6 +77,20 @@ public class DpiController {
         return ResponseEntity.ok(dpiService.recent(protocol, limit, sinceMs));
     }
 
+    /**
+     * Real cumulative stats (total / writes / exceptions / endpoints) for the
+     * "Decoded packets" tiles, bounded to the selected ingestion window
+     * (sinceMs on createdAt). Unlike {@link #recentEvents} this is a true count,
+     * not the capped 120-row sample - server-side cached so the 5s poll is cheap.
+     */
+    @GetMapping("/window-stats")
+    public ResponseEntity<Map<String, Long>> windowStats(
+            @RequestParam(required = false) String protocol,
+            @RequestParam(defaultValue = "0") long sinceMs
+    ) {
+        return ResponseEntity.ok(dpiService.windowStats(protocol, sinceMs));
+    }
+
     @GetMapping("/events/{id}")
     public ResponseEntity<DpiEventDTO> getEvent(@PathVariable String id) {
         Optional<DpiEventDTO> event = dpiService.findById(id);

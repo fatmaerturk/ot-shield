@@ -157,13 +157,22 @@ const DecodedPacketsPanel: React.FC<{ windowMs?: number; windowLabel?: string }>
   // protocol only seen in older rows (e.g. an earlier IEC104 capture) is still
   // an available chip even when the latest 120 rows are all one protocol.
   const [allProtocols, setAllProtocols] = useState<string[]>([]);
+  // Real cumulative window totals (DB-backed, server-cached) for the stat tiles,
+  // so they reflect ALL ingested PDUs in the window - not just the 120 sampled
+  // rows the list can render.
+  const [winStats, setWinStats] = useState<{ total: number; writes: number; exceptions: number; endpoints: number } | null>(null);
   const timer = useRef<number | null>(null);
 
   const refresh = useCallback(async () => {
     const sinceMs = windowMs > 0 ? Date.now() - windowMs : undefined;
+    const proto = protocol === 'ALL' ? undefined : protocol;
     try {
-      const rows = await dpiService.recent({ limit: 120, protocol: protocol === 'ALL' ? undefined : protocol, sinceMs });
+      const [rows, ws] = await Promise.all([
+        dpiService.recent({ limit: 120, protocol: proto, sinceMs }),
+        dpiService.windowStats({ protocol: proto, sinceMs }),
+      ]);
       setEvents(rows);
+      setWinStats(ws);
       setError(null);
     } catch (err) {
       setError(err instanceof Error ? err.message : 'Failed to load decoded packets');
@@ -230,13 +239,6 @@ const DecodedPacketsPanel: React.FC<{ windowMs?: number; windowLabel?: string }>
     });
   }, [events, kind, query]);
 
-  const stats = useMemo(() => {
-    const endpoints = new Set<string>();
-    let writes = 0, exceptions = 0;
-    shown.forEach((e) => { endpoints.add(e.sourceIp); endpoints.add(e.destinationIp); if (e.isWrite) writes++; if (e.isException) exceptions++; });
-    return { pdus: shown.length, endpoints: endpoints.size, writes, exceptions };
-  }, [shown]);
-
   const copyJson = async () => {
     if (!selected) return;
     const payload = { ...selected, decoded: fields };
@@ -256,12 +258,12 @@ const DecodedPacketsPanel: React.FC<{ windowMs?: number; windowLabel?: string }>
       subtitle={`Dissected PDUs from traffic ingested in the selected window${windowLabel ? ` (${windowLabel})` : ''}. Select a packet for its full protocol tree - the OT analyst's view, not a raw byte dump.`}
       icon={<Icon.Search className="w-4 h-4" />}
     >
-      {/* Stats strip */}
+      {/* Stats strip - real cumulative window totals (not the sampled rows). */}
       <div className="grid grid-cols-2 sm:grid-cols-4 gap-2 mb-3">
-        <Stat label="PDUs shown" value={loading ? '-' : stats.pdus.toLocaleString()} />
-        <Stat label="Endpoints" value={loading ? '-' : stats.endpoints.toLocaleString()} />
-        <Stat label="Writes" value={loading ? '-' : stats.writes.toLocaleString()} tone="text-amber-600" />
-        <Stat label="Exceptions" value={loading ? '-' : stats.exceptions.toLocaleString()} tone={stats.exceptions ? 'text-rose-600' : 'text-slate-800'} />
+        <Stat label="Total PDUs" value={!winStats ? '-' : winStats.total.toLocaleString()} />
+        <Stat label="Endpoints" value={!winStats ? '-' : winStats.endpoints.toLocaleString()} />
+        <Stat label="Writes" value={!winStats ? '-' : winStats.writes.toLocaleString()} tone="text-amber-600" />
+        <Stat label="Exceptions" value={!winStats ? '-' : winStats.exceptions.toLocaleString()} tone={winStats && winStats.exceptions ? 'text-rose-600' : 'text-slate-800'} />
       </div>
 
       {/* Filters */}
@@ -287,6 +289,12 @@ const DecodedPacketsPanel: React.FC<{ windowMs?: number; windowLabel?: string }>
         </div>
         {error && <span className="text-[11px] text-amber-600 w-full">{error}</span>}
       </div>
+
+      {winStats && winStats.total > shown.length && (
+        <p className="text-[11px] text-slate-400 mb-1.5">
+          Showing the latest {shown.length.toLocaleString()} of {winStats.total.toLocaleString()} PDUs in this window (render limit); the tiles above count all of them.
+        </p>
+      )}
 
       <div className="grid grid-cols-1 lg:grid-cols-2 gap-4">
         {/* Packet list */}

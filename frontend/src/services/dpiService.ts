@@ -136,6 +136,19 @@ export const dpiService = {
     return res.data;
   },
 
+  /**
+   * Real cumulative stats for the "Decoded packets" tiles, bounded to the
+   * selected ingestion window (sinceMs on ingest time). A true count, not the
+   * capped recent sample; server-side cached so it is cheap to poll.
+   */
+  async windowStats(params: { protocol?: string; sinceMs?: number } = {}): Promise<{ total: number; writes: number; exceptions: number; endpoints: number }> {
+    const res = await api.get<Partial<{ total: number; writes: number; exceptions: number; endpoints: number }>>('/api/dpi/window-stats', {
+      params: clean(params as Record<string, unknown>),
+    });
+    const d = res.data || {};
+    return { total: d.total ?? 0, writes: d.writes ?? 0, exceptions: d.exceptions ?? 0, endpoints: d.endpoints ?? 0 };
+  },
+
   /** Single-event detail, including full dpiFieldsJson for the UI modal. */
   async getById(id: string): Promise<DpiEvent> {
     const res = await api.get<DpiEvent>(`/api/dpi/events/${encodeURIComponent(id)}`);

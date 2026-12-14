@@ -15,10 +15,13 @@ import org.springframework.stereotype.Service;
 import java.time.Instant;
 import java.time.LocalDateTime;
 import java.time.ZoneId;
+import java.util.HashSet;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Optional;
+import java.util.Set;
+import java.util.concurrent.ConcurrentHashMap;
 
 /**
  * Read-oriented façade over {@link DpiEventRepository}. This is the backend of
@@ -121,6 +124,56 @@ public class DpiService {
         out.put("exceptions", asLong(r[2]));
         out.put("protocolCount", asLong(r[3]));
         out.put("total", asLong(r[4]));
+        return out;
+    }
+
+    // ------------------------------------------------------------------
+    // Decoded-packets window stats (real cumulative totals, cached)
+    // ------------------------------------------------------------------
+
+    /** TTL for the window-stats cache: the panel polls every 5s but these are
+     *  COUNT/DISTINCT over the large dpi_events table, so recompute at most once
+     *  a minute per (protocol, window-bucket). */
+    private static final long WINDOW_STATS_TTL_MS = 60_000L;
+    private record CachedStats(long at, Map<String, Long> value) {}
+    private final Map<String, CachedStats> windowStatsCache = new ConcurrentHashMap<>();
+
+    /**
+     * Real cumulative {total, writes, exceptions, endpoints} for the "Decoded
+     * packets" stat tiles, bounded to the selected ingestion window
+     * ({@code sinceMs} epoch millis on {@code createdAt}; {@code <= 0} = all).
+     * Cached for {@link #WINDOW_STATS_TTL_MS} so the 5s poll never hammers the
+     * COUNT/DISTINCT over millions of rows. "endpoints" is the distinct IP set
+     * across source and destination.
+     */
+    public Map<String, Long> windowStats(String protocol, long sinceMs) {
+        String proto = emptyToNull(protocol);
+        long now = System.currentTimeMillis();
+        // Bucket the advancing cutoff to the TTL so a steadily-moving sinceMs
+        // still lands on the same cache entry within the window.
+        long bucket = sinceMs > 0 ? sinceMs / WINDOW_STATS_TTL_MS : 0L;
+        String key = (proto == null ? "*" : proto) + "|" + bucket;
+        CachedStats hit = windowStatsCache.get(key);
+        if (hit != null && (now - hit.at()) < WINDOW_STATS_TTL_MS) {
+            return hit.value();
+        }
+        LocalDateTime since = sinceMs > 0
+                ? LocalDateTime.ofInstant(Instant.ofEpochMilli(sinceMs), ZoneId.systemDefault())
+                : null;
+        List<Object[]> rows = repository.windowStats(proto, since);
+        Object[] r = rows.isEmpty() ? new Object[]{0L, 0L, 0L} : rows.get(0);
+        Set<String> endpoints = new HashSet<>(repository.distinctSourcesSince(proto, since));
+        endpoints.addAll(repository.distinctDestinationsSince(proto, since));
+        Map<String, Long> out = new LinkedHashMap<>();
+        out.put("total", asLong(r[0]));
+        out.put("writes", asLong(r[1]));
+        out.put("exceptions", asLong(r[2]));
+        out.put("endpoints", (long) endpoints.size());
+        windowStatsCache.put(key, new CachedStats(now, out));
+        // Keep the cache from growing unbounded across many window buckets.
+        if (windowStatsCache.size() > 64) {
+            windowStatsCache.entrySet().removeIf(e -> (now - e.getValue().at()) >= WINDOW_STATS_TTL_MS);
+        }
         return out;
     }
 
