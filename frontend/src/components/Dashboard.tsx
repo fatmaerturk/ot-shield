@@ -216,6 +216,19 @@ const anomalyToIOA = (a: BackendAnomaly): IOA => {
 // UNORDERED host pair so both directions collapse into one row. Directional
 // indicators (scans, brute force, injection, exfil) keep src->dst, so the
 // attacker direction stays meaningful and A->B is not merged with B->A.
+// Decode a TCP flags string (e.g. "SA", "PA", "S", or "SYN,ACK") into readable
+// flag names for the per-packet detail. Returns [] for non-TCP / empty.
+const decodeTcpFlags = (flags?: string): string[] => {
+  if (!flags) return [];
+  const f = flags.toUpperCase();
+  // Already word-form (contains a known word)? split on separators.
+  if (/SYN|ACK|PSH|FIN|RST|URG|ECE|CWR/.test(f)) {
+    return f.split(/[^A-Z]+/).filter(Boolean);
+  }
+  const map: Record<string, string> = { S: 'SYN', A: 'ACK', P: 'PSH', F: 'FIN', R: 'RST', U: 'URG', E: 'ECE', C: 'CWR' };
+  return f.split('').map(c => map[c]).filter(Boolean);
+};
+
 const IOA_BIDIRECTIONAL = /flood|ddos/i;
 const dedupeIoas = (list: IOA[]): IOA[] => {
   const seen = new Set<string>();
@@ -303,6 +316,9 @@ const Dashboard: React.FC = () => {
   const [fcStats, setFcStats] = useState<Array<{ functionCode: string; functionName: string; count: number }>>([]);
   const [fcLoading, setFcLoading] = useState<boolean>(false);
   const [fcError, setFcError] = useState<string | null>(null);
+  // Which PCAP Packets row is expanded to its per-packet detail (global index in
+  // the filtered list, so it stays with the right row and closes on page change).
+  const [openPacketRow, setOpenPacketRow] = useState<number | null>(null);
   const networkContainer = useRef<HTMLDivElement>(null);
   const [network, setNetwork] = useState<Network | null>(null);
   const [filterText, setFilterText] = useState<string>('');
@@ -2878,10 +2894,23 @@ const Dashboard: React.FC = () => {
                         </td>
                       </tr>
                     ) : (
-                      uploadCurrentPackets.map((pkt, idx) => (
-                        <tr key={idx} className="hover:bg-violet-500/10 transition-colors">
+                      uploadCurrentPackets.map((pkt, idx) => {
+                        const globalIdx = uploadPage * rowsPerPage + idx;
+                        const isOpen = openPacketRow === globalIdx;
+                        const tcpFlags = decodeTcpFlags(pkt.flags);
+                        return (
+                        <React.Fragment key={idx}>
+                        <tr
+                          onClick={() => setOpenPacketRow(isOpen ? null : globalIdx)}
+                          className={`cursor-pointer transition-colors ${isOpen ? 'bg-violet-500/10' : 'hover:bg-violet-500/10'}`}
+                        >
                           <td className="px-3 py-2 text-xs text-slate-500 font-mono">
-                            {uploadPage * rowsPerPage + idx + 1}
+                            <span className="inline-flex items-center gap-1">
+                              <svg className={`w-3 h-3 text-violet-500 transition-transform ${isOpen ? 'rotate-90' : ''}`} fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                                <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2.5} d="M9 5l7 7-7 7" />
+                              </svg>
+                              {globalIdx + 1}
+                            </span>
                           </td>
                           <td className="px-3 py-2 text-xs text-slate-900 font-mono">
                             {pkt.sourceIp}
@@ -2915,7 +2944,76 @@ const Dashboard: React.FC = () => {
                             {pkt.timestamp}
                           </td>
                         </tr>
-                      ))
+                        {isOpen && (
+                          <tr className="bg-gradient-to-br from-violet-50/70 to-white">
+                            <td colSpan={9} className="p-0">
+                              <motion.div
+                                initial={{ height: 0, opacity: 0 }}
+                                animate={{ height: 'auto', opacity: 1 }}
+                                transition={{ duration: 0.3, ease: 'easeOut' }}
+                                className="overflow-hidden"
+                              >
+                                <div className="px-4 py-4 space-y-3">
+                                  {/* decoded summary (carries the ICS function when the dissector set one) */}
+                                  {pkt.packetSummary && (
+                                    <motion.div
+                                      initial={{ opacity: 0, x: -8 }} animate={{ opacity: 1, x: 0 }} transition={{ delay: 0.05 }}
+                                      className="flex items-start gap-2 rounded-lg bg-violet-600/10 ring-1 ring-violet-300/50 px-3 py-2"
+                                    >
+                                      <span className="text-[10px] font-bold uppercase tracking-wider text-violet-700 mt-0.5">Decoded</span>
+                                      <span className="text-xs text-slate-800 font-mono">{pkt.packetSummary}</span>
+                                    </motion.div>
+                                  )}
+                                  {/* field grid */}
+                                  <motion.div
+                                    initial={{ opacity: 0, y: 6 }} animate={{ opacity: 1, y: 0 }} transition={{ delay: 0.1 }}
+                                    className="grid grid-cols-2 md:grid-cols-4 gap-2.5"
+                                  >
+                                    {[
+                                      { k: 'Flow', v: `${pkt.sourceIp}:${pkt.sourcePort} -> ${pkt.destinationIp}:${pkt.destinationPort}` },
+                                      { k: 'Purdue', v: `${pkt.sourceLevel || '?'} -> ${pkt.destinationLevel || '?'}` },
+                                      { k: 'Protocol', v: pkt.protocol || '-' },
+                                      { k: 'Length', v: `${pkt.packetLength} bytes` },
+                                      { k: 'Packet Type', v: pkt.packetType || '-' },
+                                      { k: 'Comm Type', v: pkt.communicationType || '-' },
+                                      { k: 'Seq / Ack', v: `${pkt.sequenceNumber ?? '-'} / ${pkt.acknowledgmentNumber ?? '-'}` },
+                                      { k: 'Window', v: pkt.windowSize != null ? String(pkt.windowSize) : '-' },
+                                    ].map(f => (
+                                      <div key={f.k} className="rounded-lg bg-white ring-1 ring-slate-200 px-3 py-2">
+                                        <div className="text-[9.5px] font-bold uppercase tracking-wider text-slate-400">{f.k}</div>
+                                        <div className="text-xs text-slate-800 font-mono break-all mt-0.5">{f.v}</div>
+                                      </div>
+                                    ))}
+                                  </motion.div>
+                                  {/* TCP flags */}
+                                  {tcpFlags.length > 0 && (
+                                    <motion.div
+                                      initial={{ opacity: 0, x: -8 }} animate={{ opacity: 1, x: 0 }} transition={{ delay: 0.15 }}
+                                      className="flex items-center gap-2 flex-wrap"
+                                    >
+                                      <span className="text-[9.5px] font-bold uppercase tracking-wider text-slate-400">TCP Flags</span>
+                                      {tcpFlags.map(fl => (
+                                        <span key={fl} className="px-1.5 py-0.5 rounded bg-fuchsia-600 text-white text-[10px] font-bold font-mono">{fl}</span>
+                                      ))}
+                                    </motion.div>
+                                  )}
+                                  {/* payload hex / bytes */}
+                                  <motion.div
+                                    initial={{ opacity: 0, y: 6 }} animate={{ opacity: 1, y: 0 }} transition={{ delay: 0.2 }}
+                                  >
+                                    <div className="text-[9.5px] font-bold uppercase tracking-wider text-slate-400 mb-1">Payload</div>
+                                    <pre className="text-[11px] font-mono text-emerald-300 bg-slate-900 rounded-lg px-3 py-2.5 max-h-40 overflow-auto whitespace-pre-wrap break-all">
+{pkt.payloadInfo ? pkt.payloadInfo : '(no payload captured for this packet)'}
+                                    </pre>
+                                  </motion.div>
+                                </div>
+                              </motion.div>
+                            </td>
+                          </tr>
+                        )}
+                        </React.Fragment>
+                        );
+                      })
                     )}
                   </tbody>
                 </table>
