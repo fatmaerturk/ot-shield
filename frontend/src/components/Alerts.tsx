@@ -807,56 +807,66 @@ const Alerts: React.FC = () => {
     id: string,
     action: 'acknowledge' | 'snooze' | 'resolve'
   ) => {
-    try {
-      // Update local state immediately for better UX
-      setAlerts(prevAlerts => 
-        prevAlerts.map(alert => 
-          alert.id === id 
-            ? { ...alert, status: action === 'acknowledge' ? 'ACKNOWLEDGED' : action === 'snooze' ? 'IN_PROGRESS' : 'RESOLVED' }
-            : alert
-        )
-      );
+    const snapshot = alerts;
+    const nowIso = new Date().toISOString();
+    const patch = action === 'acknowledge'
+      ? { status: 'ACKNOWLEDGED' as const, acknowledgedAt: nowIso, acknowledgedBy: currentUserName }
+      : action === 'snooze'
+        ? { status: 'IN_PROGRESS' as const }
+        : { status: 'RESOLVED' as const, resolvedAt: nowIso };
+    // Optimistic update for responsiveness.
+    setAlerts(prevAlerts => prevAlerts.map(alert => (alert.id === id ? { ...alert, ...patch } : alert)));
 
-      // Try to send to backend, but don't fail if endpoint doesn't exist
-      try {
-        await api.post(`/api/alerts/${id}/${action}`);
-      } catch (backendError) {
-        console.log(`Backend endpoint not available for ${action}, keeping local state change`);
-        // Keep the local state change even if backend fails
+    // Snooze has no backend endpoint (no IN_PROGRESS persistence), so keep it a
+    // local-only hint rather than POSTing to a route that 404s.
+    if (action === 'snooze') return;
+
+    try {
+      // These endpoints REQUIRE a JSON body (@RequestBody). A body-less POST was
+      // rejected with 400 and the error was swallowed, so resolves and acks were
+      // shown as done in the UI but never persisted (DB stayed all-NEW).
+      if (action === 'acknowledge') {
+        await api.post(`/api/alerts/${id}/acknowledge`, { acknowledgedBy: currentUserName });
+      } else {
+        await api.post(`/api/alerts/${id}/resolve`, { resolvedBy: currentUserName });
       }
     } catch (error) {
-      console.error(`Error ${action}ing alert:`, error);
-      // Revert local state on error
-      fetchAlerts();
+      // Real failure: revert and surface it instead of faking success.
+      setAlerts(snapshot);
+      setError(error instanceof Error ? `Failed to ${action} alert: ${error.message}` : `Failed to ${action} alert`);
     }
   };
 
   // Bulk action functions
   const handleBulkAction = async (action: 'acknowledge' | 'snooze' | 'resolve') => {
-    try {
-      // Update local state immediately for better UX
-      setAlerts(prevAlerts => 
-        prevAlerts.map(alert => 
-          selectedAlerts.includes(alert.id)
-            ? { ...alert, status: action === 'acknowledge' ? 'ACKNOWLEDGED' : action === 'snooze' ? 'IN_PROGRESS' : 'RESOLVED' }
-            : alert
-        )
-      );
+    const snapshot = alerts;
+    const ids = selectedAlerts;
+    const nowIso = new Date().toISOString();
+    const patch = action === 'acknowledge'
+      ? { status: 'ACKNOWLEDGED' as const, acknowledgedAt: nowIso, acknowledgedBy: currentUserName }
+      : action === 'snooze'
+        ? { status: 'IN_PROGRESS' as const }
+        : { status: 'RESOLVED' as const, resolvedAt: nowIso };
+    // Optimistic update + clear selection.
+    setAlerts(prevAlerts => prevAlerts.map(alert => (ids.includes(alert.id) ? { ...alert, ...patch } : alert)));
+    setSelectedAlerts([]);
 
-      // Try to send to backend for each selected alert
-      for (const alertId of selectedAlerts) {
-        try {
-          await api.post(`/api/alerts/${alertId}/${action}`);
-        } catch (backendError) {
-          console.log(`Backend endpoint not available for ${action}, keeping local state change`);
+    // Snooze has no backend endpoint; keep it local-only.
+    if (action === 'snooze') return;
+
+    try {
+      // Same @RequestBody requirement as the single-alert action: send the body
+      // so the change actually persists instead of 400-ing silently.
+      for (const alertId of ids) {
+        if (action === 'acknowledge') {
+          await api.post(`/api/alerts/${alertId}/acknowledge`, { acknowledgedBy: currentUserName });
+        } else {
+          await api.post(`/api/alerts/${alertId}/resolve`, { resolvedBy: currentUserName });
         }
       }
-
-      // Clear selection after bulk action
-      setSelectedAlerts([]);
     } catch (error) {
-      console.error(`Error performing bulk ${action}:`, error);
-      fetchAlerts(); // Revert on error
+      setAlerts(snapshot);
+      setError(error instanceof Error ? `Failed to ${action} alerts: ${error.message}` : `Failed to ${action} alerts`);
     }
   };
 
@@ -3660,18 +3670,22 @@ const AlertDetailDrawer: React.FC<AlertDetailDrawerProps> = ({
   };
 
   const postStatusAction = async (action: 'acknowledge' | 'resolve' | 'escalate') => {
-    try {
-      await api.post(`/api/alerts/${alert.id}/${action}`);
-    } catch {
-      // Best effort - optimistic patch still applies.
-    }
     const nowIso = new Date().toISOString();
-    if (action === 'acknowledge') {
-      onPatch({ status: 'ACKNOWLEDGED', acknowledgedAt: nowIso, acknowledgedBy: currentUserName });
-    } else if (action === 'resolve') {
-      onPatch({ status: 'RESOLVED', resolvedAt: nowIso });
-    } else {
-      onPatch({ status: 'ESCALATED', escalated: true, escalatedAt: nowIso, escalatedTo: currentUserName });
+    try {
+      if (action === 'acknowledge') {
+        // Endpoint requires a JSON body; a body-less POST 400s and never persists.
+        await api.post(`/api/alerts/${alert.id}/acknowledge`, { acknowledgedBy: currentUserName });
+        onPatch({ status: 'ACKNOWLEDGED', acknowledgedAt: nowIso, acknowledgedBy: currentUserName });
+      } else if (action === 'resolve') {
+        await api.post(`/api/alerts/${alert.id}/resolve`, { resolvedBy: currentUserName });
+        onPatch({ status: 'RESOLVED', resolvedAt: nowIso });
+      } else {
+        // No backend escalate endpoint yet - local-only until one exists.
+        onPatch({ status: 'ESCALATED', escalated: true, escalatedAt: nowIso, escalatedTo: currentUserName });
+      }
+    } catch (e) {
+      // Only patch on success for the persisted actions; surface real failures.
+      setError(e instanceof Error ? `Failed to ${action}: ${e.message}` : `Failed to ${action}`);
     }
   };
 
