@@ -90,6 +90,12 @@ public class PcapAnalysisService {
     // fe80:: link-local address is folded into the same device's primary IP
     // instead of becoming a duplicate asset.
     private final Map<String, String> runMacPrimaryIp = new HashMap<>();
+    // Per-run map of device IP -> inferred Purdue level (0..5) from the ICS
+    // protocol + service port + role (server/responder = controller/outstation at
+    // the lower level; client/initiator = supervisory one level up). This rescues
+    // OT hosts that speak an industrial protocol on a non-standard port (or were
+    // first seen on a TCP handshake) from defaulting to LEVEL_3 (Enterprise).
+    private final Map<String, Integer> runIpIcsLevel = new HashMap<>();
     // A MAC that is the source for more than this many distinct IPs is treated as
     // a forwarding router/switch, not a single host.
     private static final int ROUTER_MAC_IP_THRESHOLD = 4;
@@ -544,13 +550,25 @@ public class PcapAnalysisService {
     /** Purdue model level for a well-known ICS service port, or -1 if not ICS. */
     private static int purdueLevelForPort(int port) {
         switch (port) {
+            // L1 - field controllers / PLCs / RTUs (the device that LISTENS on the
+            // well-known industrial service port is the responder/outstation).
             case 502:    // Modbus TCP
-            case 102:    // S7comm (ISO-TSAP)
+            case 102:    // S7comm (ISO-TSAP) / IEC 61850 MMS
             case 20000:  // DNP3
-            case 44818:  // EtherNet/IP
+            case 44818:  // EtherNet/IP explicit messaging
+            case 2222:   // EtherNet/IP implicit I/O
             case 2404:   // IEC 60870-5-104
             case 34962:  // PROFINET RT
             case 34964:  // PROFINET context manager
+            case 9600:   // OMRON FINS
+            case 1962:   // PCWorx (Phoenix Contact)
+            case 20547:  // ProConOS / MULTIPROG
+            case 18245:  // GE SRTP
+            case 18246:  // GE SRTP (alt)
+            case 5094:   // HART-IP field gateway
+            case 789:    // Red Lion Crimson
+            case 1911:   // Niagara Fox (Tridium BMS controller)
+            case 4911:   // Niagara Fox over TLS
                 return 1; // control
             case 4840:   // OPC UA
             case 49320:  // KEPServerEX OPC UA
@@ -559,6 +577,52 @@ public class PcapAnalysisService {
             default:
                 return -1; // not a recognized ICS service port
         }
+    }
+
+    /**
+     * Base Purdue level for a device that SPEAKS the given ICS protocol as the
+     * server/responder, when the service port is unknown (odd port, or the flow
+     * was only seen from the client side). Returns -1 for non-ICS / unknown.
+     *
+     * <p>This is the protocol half of protocol+port+role classification: the
+     * responder running an industrial protocol is a controller/outstation at the
+     * returned level; its initiator peer sits one level up (handled by callers).
+     */
+    private static int levelFromIcsProtocol(String proto) {
+        if (proto == null) return -1;
+        switch (proto.toUpperCase()) {
+            case "MODBUS":
+            case "S7": case "S7COMM":
+            case "ENIP": case "ETHERNET_IP": case "ETHERNETIP": case "ETHERNET/IP": case "CIP":
+            case "PROFINET":
+            case "DNP3":
+            case "IEC104": case "IEC-104": case "IEC 104":
+            case "BACNET":
+                return 1; // PLC / RTU / field controller (responder)
+            case "MMS":
+            case "OPC_UA": case "OPCUA": case "OPC UA":
+                return 2; // station bus / supervisory aggregation server
+            default:
+                return -1;
+        }
+    }
+
+    /** Clamp an integer Purdue level (0..5) onto the enum. */
+    private static Asset.PurdueLevel levelEnum(int lvl) {
+        switch (lvl) {
+            case 0:  return Asset.PurdueLevel.LEVEL_0;
+            case 1:  return Asset.PurdueLevel.LEVEL_1;
+            case 2:  return Asset.PurdueLevel.LEVEL_2;
+            case 3:  return Asset.PurdueLevel.LEVEL_3;
+            case 4:  return Asset.PurdueLevel.LEVEL_4;
+            default: return Asset.PurdueLevel.LEVEL_5;
+        }
+    }
+
+    /** Record the most control-authoritative (lowest) Purdue level seen for an IP. */
+    private void recordIcsLevel(String ip, int lvl) {
+        if (ip == null || ip.isEmpty() || lvl < 0) return;
+        runIpIcsLevel.merge(ip, lvl, Math::min);
     }
 
     private static String purdueLabel(int lvl) {
@@ -1513,6 +1577,38 @@ public class PcapAnalysisService {
             if (p.getDestinationIp() != null) runIpProtocol.putIfAbsent(p.getDestinationIp(), p.getProtocol());
         }
 
+        // Pre-pass 1b: infer each device's Purdue level from protocol + port + role.
+        // The endpoint that LISTENS on a well-known ICS service port is the
+        // server/responder (a controller/outstation at the lower level); its peer
+        // is the client/initiator one level up (SCADA/HMI/engineering). When the
+        // port is non-standard we fall back to the ICS protocol the flow speaks.
+        // We keep the LOWEST (most control-authoritative) level seen for each IP,
+        // so a device that is ever a controller is classified as one even if it
+        // also acts as a client elsewhere. This never invents L0 (process-bus /
+        // field instruments are not individually IP-addressable on the wire) or a
+        // DMZ - those require a subnet/location signal, handled separately.
+        runIpIcsLevel.clear();
+        for (PacketInfo p : packets) {
+            String sIp = p.getSourceIp(), dIp = p.getDestinationIp();
+            int sLvl = purdueLevelForPort(p.getSourcePort());
+            int dLvl = purdueLevelForPort(p.getDestinationPort());
+            Integer serverLvl = null;
+            String serverIp = null, clientIp = null;
+            if (dLvl >= 0) {                 // destination hosts the ICS port -> server
+                serverLvl = dLvl; serverIp = dIp; clientIp = sIp;
+            } else if (sLvl >= 0) {          // source hosts the ICS port -> server
+                serverLvl = sLvl; serverIp = sIp; clientIp = dIp;
+            } else if (isIcsProtocol(p.getProtocol())) {
+                int b = levelFromIcsProtocol(p.getProtocol());
+                if (b >= 0) {                // odd port: assume destination is the server
+                    serverLvl = b; serverIp = dIp; clientIp = sIp;
+                }
+            }
+            if (serverLvl == null) continue;
+            recordIcsLevel(serverIp, serverLvl);            // controller / outstation
+            recordIcsLevel(clientIp, Math.min(3, serverLvl + 1)); // supervisory, never pushed to enterprise
+        }
+
         // Pre-pass 2: attach any device-identity (vendor/model) read from a
         // device-id exchange to the responding device's IP, so the asset carries
         // the real identity no matter which packet first triggered discovery.
@@ -1980,17 +2076,32 @@ public class PcapAnalysisService {
      *
      * <p>Rather than force the user to delete the row from the UI (the
      * Asset list has no delete button on every screen), we opportunistically
-     * upgrade it on the next pcap upload. Only a level mismatch against the
-     * IP-subnet heuristic triggers an update - dissector-supplied real
-     * levels are still respected.
+     * upgrade it on the next pcap upload. The IP-subnet heuristic is
+     * authoritative when it applies; otherwise the protocol+port+role signal
+     * ({@link #runIpIcsLevel}) rescues a host still stuck at the LEVEL_3
+     * placeholder by reclassifying it from what it speaks on the wire. An
+     * already-specific level (L0/L1/L2) is never overridden by the weaker
+     * role signal, and dissector-supplied real levels are still respected.
      */
     private void upgradePurdueLevelIfMisaligned(String ipAddress) {
-        Asset.PurdueLevel target = levelFromIpSubnet(ipAddress);
-        if (target == null) return; // unknown subnet - leave it alone
+        Asset.PurdueLevel subnetTarget = levelFromIpSubnet(ipAddress);
+        Integer roleLvl = runIpIcsLevel.get(ipAddress);
 
         try {
             assetService.getAssetByIpAddress(ipAddress).ifPresent(dto -> {
                 Asset.PurdueLevel current = dto.getPurdueLevel();
+                // The lab-subnet convention is authoritative when it applies.
+                // Otherwise, only use the protocol+port+role signal to RESCUE an
+                // asset that is sitting at the LEVEL_3 placeholder/default (or has
+                // no level): an OT host that was first seen on a TCP handshake or
+                // an odd port got dumped into Enterprise. We never override an
+                // already-specific level (L0/L1/L2) with the weaker role signal.
+                Asset.PurdueLevel target = subnetTarget;
+                if (target == null && roleLvl != null
+                        && (current == null || current == Asset.PurdueLevel.LEVEL_3)) {
+                    target = levelEnum(roleLvl);
+                }
+                if (target == null) return;    // no better signal - leave it alone
                 if (current == target) return; // already correct
                 logger.info("Upgrading Purdue level for asset {} ({}): {} -> {}",
                         dto.getId(), ipAddress, current, target);
@@ -2053,9 +2164,14 @@ public class PcapAnalysisService {
             if (norm.startsWith("L2")) return Asset.PurdueLevel.LEVEL_2;
             if (norm.startsWith("L3")) return Asset.PurdueLevel.LEVEL_3;
         }
-        // Fall back to the lab's IP-subnet heuristic.
+        // Fall back to the lab's IP-subnet heuristic (authoritative for the demo lab).
         Asset.PurdueLevel fromIp = levelFromIpSubnet(ipAddress);
         if (fromIp != null) return fromIp;
+        // Protocol + port + role: a device that speaks an industrial protocol is an
+        // OT host, not Enterprise - classify it by what it does on the wire instead
+        // of letting it default to LEVEL_3. (Pure IT hosts never appear here.)
+        Integer roleLvl = runIpIcsLevel.get(ipAddress);
+        if (roleLvl != null) return levelEnum(roleLvl);
         // Final fallback: existing behaviour (LEVEL_3).
         return mapToPurdueLevel(level);
     }
