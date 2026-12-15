@@ -32,8 +32,11 @@ public class DecoyService {
 
     // -------- State --------
     private final Map<String, DecoyInstanceDTO> instances = new ConcurrentHashMap<>();
-    private final Map<String, EngagementDTO> engagements = new ConcurrentHashMap<>();
-    private final Map<String, AttackerProfileDTO> attackers = new ConcurrentHashMap<>();
+    // Rebuilt every 60s by injectRealEngagements(), which builds fresh maps and
+    // swaps these references in at the end - readers never see a half-built
+    // (or cleared) state. Hence volatile and not final.
+    private volatile Map<String, EngagementDTO> engagements = new ConcurrentHashMap<>();
+    private volatile Map<String, AttackerProfileDTO> attackers = new ConcurrentHashMap<>();
     private final List<DecoyActionResultDTO> actionLog = new ArrayList<>();
     private final AtomicLong actionSeq = new AtomicLong(1);
 
@@ -102,10 +105,14 @@ public class DecoyService {
      * engagements; others still appear on the Attack Intelligence page. Decoy
      * instance counters are recomputed from the real engagements afterwards.
      */
-    private void injectRealEngagements() {
+    private synchronized void injectRealEngagements() {
         if (honeypotRepo == null) return;
-        engagements.clear();
-        attackers.clear();
+        // Build into fresh maps and swap at the end. The old code cleared the live
+        // maps BEFORE the multi-second full-table read below, so for that whole
+        // window every reader (Threat Intel attacker list, Decoy page, caches built
+        // on top of them) saw zero or a partial set of attackers - every 60s.
+        Map<String, EngagementDTO> newEngagements = new ConcurrentHashMap<>();
+        Map<String, AttackerProfileDTO> newAttackers = new ConcurrentHashMap<>();
 
         List<HoneypotLog> logs;
         try {
@@ -133,7 +140,7 @@ public class DecoyService {
 
         // One attacker profile per IP (aggregated across all of its engagements).
         for (Map.Entry<String, List<HoneypotLog>> en : byIp.entrySet()) {
-            attackers.put(en.getKey(), buildAttacker(en.getKey(), en.getValue()));
+            newAttackers.put(en.getKey(), buildAttacker(en.getKey(), en.getValue()));
         }
 
         // One engagement per (decoy, attacker) - attributed to the REAL decoy hit:
@@ -191,22 +198,26 @@ public class DecoyService {
             e.setEventCount((long) hits.size());
             e.setMitreTtps(realMitre(hits));
             e.setEvents(buildRealEvents(e.getId(), hits));
-            e.setAttackerProfile(attackers.get(ip));
-            engagements.put(e.getId(), e);
+            e.setAttackerProfile(newAttackers.get(ip));
+            newEngagements.put(e.getId(), e);
         }
 
         // distinctDecoysHit / engagementCount per attacker
         Map<String, Set<String>> hitMap = new HashMap<>();
-        for (EngagementDTO e : engagements.values()) {
+        for (EngagementDTO e : newEngagements.values()) {
             hitMap.computeIfAbsent(e.getAttackerIp(), k -> new HashSet<>()).add(e.getDecoyInstanceId());
         }
         hitMap.forEach((ip, set) -> {
-            AttackerProfileDTO ap = attackers.get(ip);
+            AttackerProfileDTO ap = newAttackers.get(ip);
             if (ap != null) {
                 ap.setDistinctDecoysHit((long) set.size());
                 ap.setEngagementCount((long) set.size());
             }
         });
+
+        // Publish the complete rebuild in one step.
+        attackers = newAttackers;
+        engagements = newEngagements;
 
         recomputeInstanceStats();
     }

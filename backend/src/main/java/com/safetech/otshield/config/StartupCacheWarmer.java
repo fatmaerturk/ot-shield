@@ -41,8 +41,9 @@ public class StartupCacheWarmer {
     private final com.safetech.otshield.service.ConpotService conpot;
     private final com.safetech.otshield.service.threatintel.ThreatIntelService threatIntel;
     private final com.safetech.otshield.controller.PcapController pcap;
+    private final com.safetech.otshield.service.decoy.DecoyService decoy;
 
-    public StartupCacheWarmer(ObjectProvider<TTPAnalysisService> ttp,
+    public StartupCacheWarmer(com.safetech.otshield.service.decoy.DecoyService decoy,ObjectProvider<TTPAnalysisService> ttp,
                               NIS2ComplianceService nis2,
                               IEC62443ComplianceService iec62443,
                               HoneypotLogService honeypot,
@@ -58,6 +59,7 @@ public class StartupCacheWarmer {
         this.conpot = conpot;
         this.threatIntel = threatIntel;
         this.pcap = pcap;
+        this.decoy = decoy;
     }
 
     @EventListener(ApplicationReadyEvent.class)
@@ -72,7 +74,12 @@ public class StartupCacheWarmer {
         // First-call-only costs found by the API timing log (2026-12-15):
         jobs.put("honeypotStatsAllTime", () -> honeypot.getStats(null));          // 1789ms
         jobs.put("conpotStatistics", conpot::getStatistics);                      // 1434ms
-        jobs.put("threatIntelAttackers", threatIntel::refreshAttackersCache);     // 824ms
+        // The attacker roll-up is built on DecoyService's attacker fabric, so load
+        // that first - otherwise the warm-up caches an empty list (seen: "2ms").
+        jobs.put("threatIntelAttackers", () -> {                                  // 824ms
+            decoy.refreshLiveEngagements();
+            threatIntel.refreshAttackersCache();
+        });
         jobs.put("pcapInterfaces", pcap::getNetworkInterfaces);                   // 733ms
 
         AtomicInteger n = new AtomicInteger();
