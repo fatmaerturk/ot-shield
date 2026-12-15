@@ -62,31 +62,47 @@ public class ExecutiveController {
     public ResponseEntity<Map<String, Object>> getSummary(
             @RequestParam(value = "days", required = false) Integer days) {
         Map<String, Object> out = new LinkedHashMap<>();
-        out.put("honeypotStats", safe(() -> honeypotLogService.getStatsSummary(days)));
+        // Per-section timings (ms), emitted as a Server-Timing header (visible in
+        // the browser's Network > Timing tab) and one log line, so a slow load
+        // can be attributed to a section instead of guessed at.
+        Map<String, Long> timings = new LinkedHashMap<>();
+        long t0 = System.nanoTime();
+        out.put("honeypotStats", safe("honeypotStats", timings, () -> honeypotLogService.getStatsSummary(days)));
         // Alert stats + recent reuse AlertsController's own (cached) handlers so
         // the aggregate serves the exact same, already-warm payloads.
-        out.put("alertStats", safe(() -> alertsController.getAlertStatistics().getBody()));
-        out.put("recentAlerts", safe(() -> alertsController.getRecentAlerts().getBody()));
-        out.put("assetOverview", safe(assetService::getExecutiveOverview));
-        out.put("highRiskAssets", safe(assetService::getHighRiskAssets));
-        out.put("ttpMitre", safe(() -> ttpAnalysisService == null ? null : ttpAnalysisService.getMitreTacticsOnly()));
-        out.put("recentLogs", safe(() -> honeypotLogService.getRecentLogs(20)));
-        out.put("nis2Posture", safe(nis2Service::getPosture));
-        out.put("iec62443Posture", safe(iec62443Service::buildPosture));
-        return ResponseEntity.ok(out);
+        out.put("alertStats", safe("alertStats", timings, () -> alertsController.getAlertStatistics().getBody()));
+        out.put("recentAlerts", safe("recentAlerts", timings, () -> alertsController.getRecentAlerts().getBody()));
+        out.put("assetOverview", safe("assetOverview", timings, assetService::getExecutiveOverview));
+        out.put("highRiskAssets", safe("highRiskAssets", timings, assetService::getHighRiskAssets));
+        out.put("ttpMitre", safe("ttpMitre", timings, () -> ttpAnalysisService == null ? null : ttpAnalysisService.getMitreTacticsOnly()));
+        out.put("recentLogs", safe("recentLogs", timings, () -> honeypotLogService.getRecentLogs(20)));
+        out.put("nis2Posture", safe("nis2Posture", timings, nis2Service::getPosture));
+        out.put("iec62443Posture", safe("iec62443Posture", timings, iec62443Service::buildPosture));
+        long total = (System.nanoTime() - t0) / 1_000_000;
+
+        StringBuilder header = new StringBuilder();
+        timings.forEach((k, v) -> header.append(k).append(";dur=").append(v).append(", "));
+        header.append("total;dur=").append(total);
+        log.info("Executive summary (days={}): total={}ms {}", days, total, timings);
+        return ResponseEntity.ok().header("Server-Timing", header.toString()).body(out);
     }
+
+    private static final org.slf4j.Logger log = org.slf4j.LoggerFactory.getLogger(ExecutiveController.class);
 
     @FunctionalInterface
     private interface Source {
         Object get() throws Exception;
     }
 
-    /** Fetch one data source, swallowing its failure so it cannot blank the rest. */
-    private Object safe(Source source) {
+    /** Fetch one data source (timed), swallowing its failure so it cannot blank the rest. */
+    private Object safe(String name, Map<String, Long> timings, Source source) {
+        long s = System.nanoTime();
         try {
             return source.get();
         } catch (Exception e) {
             return null;
+        } finally {
+            timings.put(name, (System.nanoTime() - s) / 1_000_000);
         }
     }
 }
