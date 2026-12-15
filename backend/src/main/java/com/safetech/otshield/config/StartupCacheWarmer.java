@@ -38,17 +38,26 @@ public class StartupCacheWarmer {
     private final IEC62443ComplianceService iec62443;
     private final HoneypotLogService honeypot;
     private final AlertsController alerts;
+    private final com.safetech.otshield.service.ConpotService conpot;
+    private final com.safetech.otshield.service.threatintel.ThreatIntelService threatIntel;
+    private final com.safetech.otshield.controller.PcapController pcap;
 
     public StartupCacheWarmer(ObjectProvider<TTPAnalysisService> ttp,
                               NIS2ComplianceService nis2,
                               IEC62443ComplianceService iec62443,
                               HoneypotLogService honeypot,
-                              AlertsController alerts) {
+                              AlertsController alerts,
+                              com.safetech.otshield.service.ConpotService conpot,
+                              com.safetech.otshield.service.threatintel.ThreatIntelService threatIntel,
+                              com.safetech.otshield.controller.PcapController pcap) {
         this.ttp = ttp;
         this.nis2 = nis2;
         this.iec62443 = iec62443;
         this.honeypot = honeypot;
         this.alerts = alerts;
+        this.conpot = conpot;
+        this.threatIntel = threatIntel;
+        this.pcap = pcap;
     }
 
     @EventListener(ApplicationReadyEvent.class)
@@ -60,9 +69,16 @@ public class StartupCacheWarmer {
         jobs.put("nis2Posture", nis2::refreshPostureCache);
         jobs.put("iec62443Posture", iec62443::refreshPostureCache);
         jobs.put("alertStats", alerts::refreshStatsCache);
+        // First-call-only costs found by the API timing log (2026-12-15):
+        jobs.put("honeypotStatsAllTime", () -> honeypot.getStats(null));          // 1789ms
+        jobs.put("conpotStatistics", conpot::getStatistics);                      // 1434ms
+        jobs.put("threatIntelAttackers", threatIntel::refreshAttackersCache);     // 824ms
+        jobs.put("pcapInterfaces", pcap::getNetworkInterfaces);                   // 733ms
 
         AtomicInteger n = new AtomicInteger();
-        ExecutorService pool = Executors.newFixedThreadPool(jobs.size(), r -> {
+        // At most 4 in parallel so warm-up never holds more than 4 of the 10
+        // pooled DB connections while the first user requests arrive.
+        ExecutorService pool = Executors.newFixedThreadPool(Math.min(4, jobs.size()), r -> {
             Thread th = new Thread(r, "cache-warmup-" + n.incrementAndGet());
             th.setDaemon(true);
             return th;

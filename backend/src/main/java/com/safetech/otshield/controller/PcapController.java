@@ -71,8 +71,19 @@ public class PcapController {
         return ResponseEntity.ok(response);
     }
 
+    // The container's network interfaces don't change while it runs, but listing
+    // them goes through the native pcap library (measured 733ms on a call).
+    // Cache the successful result for a few minutes.
+    private static final long INTERFACES_TTL_MS = 300_000;
+    private volatile List<NetworkInterfaceInfo> interfacesCache;
+    private volatile long interfacesCacheAt;
+
     @GetMapping("/interfaces")
     public ResponseEntity<List<NetworkInterfaceInfo>> getNetworkInterfaces() {
+        List<NetworkInterfaceInfo> cached = interfacesCache;
+        if (cached != null && System.currentTimeMillis() - interfacesCacheAt < INTERFACES_TTL_MS) {
+            return ResponseEntity.ok(cached);
+        }
         logger.info("Fetching network interfaces...");
         try {
             List<NetworkInterfaceInfo> interfaces = new ArrayList<>();
@@ -145,6 +156,10 @@ public class PcapController {
             }
             
             logger.info("Returning {} available network interfaces", interfaces.size());
+            if (!interfaces.isEmpty()) {
+                interfacesCache = interfaces;
+                interfacesCacheAt = System.currentTimeMillis();
+            }
             return ResponseEntity.ok(interfaces);
         } catch (SocketException e) {
             logger.error("Error fetching network interfaces: {}", e.getMessage(), e);

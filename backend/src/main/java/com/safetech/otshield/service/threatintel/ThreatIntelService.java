@@ -112,20 +112,44 @@ public class ThreatIntelService {
     private volatile long cachedAttackersAt;
     private static final long ATTACKERS_TTL_MS = 60_000L;
 
-    /** Attacker list with rolled-up intel. Unfiltered result cached ~60s. */
+    // Single-flight guard for the background refresh of the unfiltered list.
+    private final java.util.concurrent.atomic.AtomicBoolean attackersRefreshing =
+            new java.util.concurrent.atomic.AtomicBoolean(false);
+
+    /** Attacker list with rolled-up intel. Unfiltered result cached ~60s.
+     *  Past the TTL the last snapshot is served immediately and recomputed off
+     *  the request thread (stale-while-revalidate): measured, a visit after >60s
+     *  idle otherwise paid the ~800ms rebuild on its own request. */
     public List<AttackerIntelSummaryDTO> listAttackers(String country, String asn, Integer minScore) {
         boolean unfiltered = country == null && asn == null && minScore == null;
-        if (unfiltered) {
-            List<AttackerIntelSummaryDTO> cached = cachedAttackers;
-            if (cached != null && (System.currentTimeMillis() - cachedAttackersAt) < ATTACKERS_TTL_MS) {
-                return cached;
+        if (!unfiltered) {
+            return computeAttackers(country, asn, minScore);
+        }
+        List<AttackerIntelSummaryDTO> cached = cachedAttackers;
+        if (cached != null) {
+            if ((System.currentTimeMillis() - cachedAttackersAt) >= ATTACKERS_TTL_MS
+                    && attackersRefreshing.compareAndSet(false, true)) {
+                java.util.concurrent.CompletableFuture.runAsync(() -> {
+                    try {
+                        refreshAttackersCache();
+                    } catch (Exception ignored) {
+                        /* keep serving the last good snapshot; next access retries */
+                    } finally {
+                        attackersRefreshing.set(false);
+                    }
+                });
             }
+            return cached;
         }
-        List<AttackerIntelSummaryDTO> result = computeAttackers(country, asn, minScore);
-        if (unfiltered) {
-            cachedAttackers = result;
-            cachedAttackersAt = System.currentTimeMillis();
-        }
+        return refreshAttackersCache();   // first ever call: nothing to serve yet
+    }
+
+    /** Rebuild and store the unfiltered attacker roll-up (also used by the
+     *  startup warm-up). */
+    public List<AttackerIntelSummaryDTO> refreshAttackersCache() {
+        List<AttackerIntelSummaryDTO> result = computeAttackers(null, null, null);
+        cachedAttackers = result;
+        cachedAttackersAt = System.currentTimeMillis();
         return result;
     }
 
