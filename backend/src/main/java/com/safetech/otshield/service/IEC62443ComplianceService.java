@@ -41,11 +41,48 @@ public class IEC62443ComplianceService {
     private static final String NOT_ASSESSED = "NOT_ASSESSED";
     private static final int TARGET_SL = 2; // org-wide default target security level
 
+    // --- Posture cache (same pattern as NIS2ComplianceService). buildPosture()
+    //     runs six table COUNTs plus asset/user loads; uncached it cost ~350-750ms
+    //     on EVERY Executive Overview load (measured: ~85% of the warm summary).
+    //     The posture is a slowly-changing current-state view, so serve a
+    //     snapshot and keep it warm off the request path. ---
+    private static final long POSTURE_TTL_MS = 120_000;
+    private volatile Map<String, Object> postureCache;
+    private volatile long postureCacheAt;
+
+    /** Cached posture for the Executive dashboard + the IEC 62443 page. Serves
+     *  the last snapshot within TTL; recomputes on a cold miss. */
+    @Transactional(readOnly = true)
+    public Map<String, Object> getPosture() {
+        Map<String, Object> cached = postureCache;
+        if (cached != null && System.currentTimeMillis() - postureCacheAt < POSTURE_TTL_MS) {
+            return cached;
+        }
+        Map<String, Object> fresh = buildPosture();
+        postureCache = fresh;
+        postureCacheAt = System.currentTimeMillis();
+        return fresh;
+    }
+
+    /** Keep the snapshot warm so no request pays the rebuild. Timing only -
+     *  the computed posture is unchanged. */
+    @org.springframework.scheduling.annotation.Scheduled(fixedDelay = 90_000, initialDelay = 40_000)
+    @Transactional(readOnly = true)
+    public void refreshPostureCache() {
+        try {
+            Map<String, Object> fresh = buildPosture();
+            postureCache = fresh;
+            postureCacheAt = System.currentTimeMillis();
+        } catch (Exception ignored) { /* next tick retries */ }
+    }
+
     @Transactional(readOnly = true)
     public Map<String, Object> buildPosture() {
         // ---- Real evidence, loaded once -------------------------------------
         long anomalies = safeCount(anomalyRepository::count);
-        long dpi = safeCount(dpiEventRepository::count);
+        // DPI is only used as "is there any DPI telemetry?" - an existence probe
+        // instead of COUNT(*) over the multi-million-row dpi_events table.
+        long dpi = safeCount(() -> dpiEventRepository.existsByIdIsNotNull() ? 1L : 0L);
         long honeypot = safeCount(honeypotLogRepository::count);
         long cases = safeCount(caseRepository::count);
         long audit = safeCount(auditLogRepository::count);

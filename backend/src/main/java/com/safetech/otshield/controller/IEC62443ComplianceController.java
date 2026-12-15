@@ -25,7 +25,7 @@ public class IEC62443ComplianceController {
     @GetMapping("/posture")
     public ResponseEntity<Map<String, Object>> getPosture() {
         try {
-            return ResponseEntity.ok(service.buildPosture());
+            return ResponseEntity.ok(service.getPosture());
         } catch (Exception e) {
             log.error("Failed to build IEC 62443 posture", e);
             return ResponseEntity.status(500).body(Map.of("error", e.getMessage() == null ? "error" : e.getMessage()));

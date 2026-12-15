@@ -77,7 +77,7 @@ public class ExecutiveController {
         out.put("ttpMitre", safe("ttpMitre", timings, () -> ttpAnalysisService == null ? null : ttpAnalysisService.getMitreTacticsOnly()));
         out.put("recentLogs", safe("recentLogs", timings, () -> honeypotLogService.getRecentLogs(20)));
         out.put("nis2Posture", safe("nis2Posture", timings, nis2Service::getPosture));
-        out.put("iec62443Posture", safe("iec62443Posture", timings, iec62443Service::buildPosture));
+        out.put("iec62443Posture", safe("iec62443Posture", timings, iec62443Service::getPosture));
         long total = (System.nanoTime() - t0) / 1_000_000;
 
         StringBuilder header = new StringBuilder();

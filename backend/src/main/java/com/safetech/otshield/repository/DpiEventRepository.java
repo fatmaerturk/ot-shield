@@ -374,6 +374,9 @@ public interface DpiEventRepository extends JpaRepository<DpiEvent, String> {
     // --- Session cleanup ---------------------------------------------------
 
     long countByPcapSessionId(String pcapSessionId);
+
+    /** "Is there any DPI telemetry at all?" - a LIMIT 1 probe, not a COUNT(*). */
+    boolean existsByIdIsNotNull();
     void deleteByPcapSessionId(String pcapSessionId);
 
     /** All DPI events persisted for one upload - used to run the anomaly rule
