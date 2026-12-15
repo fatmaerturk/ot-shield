@@ -333,9 +333,16 @@ public class HoneypotLogService {
      * in the cache) are refreshed; all-time (-1) is skipped on purpose (full-table
      * scan, effectively unused). Timing only - no displayed figure changes.
      */
+    /** The dashboard's 24h / 7d / 30d selector ranges: pre-warmed by the sweep
+     *  even before anyone asks, so the FIRST pick of a range after a restart is
+     *  served from cache too (measured: first 30d pick cost ~2.2s on-request). */
+    private static final List<Integer> DASHBOARD_RANGES = List.of(1, 7, 30);
+
     @Scheduled(fixedDelay = 60_000, initialDelay = 30_000)
     public void refreshStatsCache() {
-        for (Integer key : statsCache.keySet()) {
+        java.util.Set<Integer> keys = new java.util.LinkedHashSet<>(DASHBOARD_RANGES);
+        keys.addAll(statsCache.keySet());
+        for (Integer key : keys) {
             if (key == null || key <= 0) continue;
             try {
                 Map<String, Object> stats = computeStats(key);
