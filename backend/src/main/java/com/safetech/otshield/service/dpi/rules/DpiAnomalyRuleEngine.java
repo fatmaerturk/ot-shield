@@ -69,7 +69,7 @@ public class DpiAnomalyRuleEngine {
 
         RuleContext ctx;
         try {
-            ctx = buildContext(pcapSessionId);
+            ctx = buildContext(batch, pcapSessionId);
         } catch (Exception ex) {
             log.warn("Failed to build DPI rule context: {}", ex.getMessage());
             return 0;
@@ -121,7 +121,7 @@ public class DpiAnomalyRuleEngine {
      * been saved so {@link RareFunctionCodeRule} can ask the DB for a "baseline
      * excluding this session" histogram without double-counting.
      */
-    private RuleContext buildContext(String pcapSessionId) {
+    private RuleContext buildContext(List<DpiEvent> batch, String pcapSessionId) {
         Map<String, Integer> ipToLevel = new HashMap<>();
         for (Asset a : assetRepository.findAll()) {
             if (a.getIpAddress() == null || a.getPurdueLevel() == null) continue;
@@ -131,19 +131,61 @@ public class DpiAnomalyRuleEngine {
 
         Map<String, Long> histogram = new HashMap<>();
         try {
-            List<Object[]> rows = dpiEventRepository
-                    .globalFunctionCodeHistogramExcludingSession(pcapSessionId);
-            for (Object[] row : rows) {
-                String protocol = row[0] != null ? row[0].toString() : null;
-                String fc = row[1] != null ? row[1].toString() : null;
-                Long count = row[2] != null ? ((Number) row[2]).longValue() : 0L;
-                histogram.put(RuleContext.fcKey(protocol, fc), count);
-            }
+            histogram = baselineForBatch(batch, pcapSessionId);
         } catch (Exception ex) {
             log.debug("Could not load function-code histogram: {}", ex.getMessage());
         }
 
         return new RuleContext(ipToLevel, histogram, pcapSessionId);
+    }
+
+    /**
+     * Historical (excluding this session) counts for only the
+     * {@code (protocol, functionCode)} pairs present in this batch, each capped
+     * at {@link RareFunctionCodeRule#RARE_THRESHOLD}.
+     *
+     * <p>Why capped and batch-scoped: the only consumer,
+     * {@link RareFunctionCodeRule}, asks "is this pair's historical count below
+     * the threshold?" for pairs in the batch. The previous global GROUP BY
+     * computed exact counts for every pair ever seen - a sequential scan of the
+     * whole dpi_events table (multi-GB, millions of rows) on every upload, which
+     * took ~2s warm and ~30s under load even for a 10-packet capture. A capped
+     * probe per pair on {@code idx_dpi_events_function} yields the same rule
+     * decision (any count &ge; threshold is skipped, and below the threshold the
+     * count is exact, so the evidence text is unchanged).
+     *
+     * <p>Falls back to the exact global histogram when the session id is null
+     * or a batch row has a null protocol, the two cases the capped SQL cannot
+     * express identically.
+     */
+    private Map<String, Long> baselineForBatch(List<DpiEvent> batch, String pcapSessionId) {
+        Map<String, String[]> pairs = new HashMap<>();
+        boolean needsLegacy = pcapSessionId == null;
+        for (DpiEvent ev : batch) {
+            String fc = ev.getFunctionCode();
+            if (fc == null || fc.isBlank()) continue;
+            if (ev.getProtocol() == null) { needsLegacy = true; break; }
+            pairs.putIfAbsent(RuleContext.fcKey(ev.getProtocol(), fc), new String[]{ev.getProtocol(), fc});
+        }
+
+        Map<String, Long> histogram = new HashMap<>();
+        if (needsLegacy) {
+            for (Object[] row : dpiEventRepository.globalFunctionCodeHistogramExcludingSession(pcapSessionId)) {
+                String protocol = row[0] != null ? row[0].toString() : null;
+                String fc = row[1] != null ? row[1].toString() : null;
+                Long count = row[2] != null ? ((Number) row[2]).longValue() : 0L;
+                histogram.put(RuleContext.fcKey(protocol, fc), count);
+            }
+            return histogram;
+        }
+
+        final int cap = (int) RareFunctionCodeRule.RARE_THRESHOLD;
+        for (Map.Entry<String, String[]> e : pairs.entrySet()) {
+            long n = dpiEventRepository.countFunctionCodeExcludingSessionCapped(
+                    e.getValue()[0], e.getValue()[1], pcapSessionId, cap);
+            histogram.put(e.getKey(), n);
+        }
+        return histogram;
     }
 
     /**

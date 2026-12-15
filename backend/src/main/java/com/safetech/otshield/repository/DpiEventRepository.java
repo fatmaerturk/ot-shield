@@ -305,6 +305,33 @@ public interface DpiEventRepository extends JpaRepository<DpiEvent, String> {
     );
 
     /**
+     * Historical occurrence count of ONE {@code (protocol, functionCode)} pair,
+     * excluding the given pcap session, <b>capped at {@code cap}</b>. The rare
+     * function-code rule only needs to know whether the count is below a small
+     * threshold, so this stops after {@code cap} rows on the
+     * {@code idx_dpi_events_function (protocol, function_code)} index instead of
+     * the full-table GROUP BY of {@link #globalFunctionCodeHistogramExcludingSession}
+     * (a sequential scan of the whole multi-million-row table on every upload).
+     * Session filter matches that query exactly ({@code pcap_session_id <> :s},
+     * so rows with a NULL session id are not counted, as before).
+     */
+    @Query(value = """
+            SELECT COUNT(*) FROM (
+              SELECT 1 FROM dpi_events
+              WHERE protocol = :protocol
+                AND function_code = :functionCode
+                AND pcap_session_id <> :excludeSession
+              LIMIT :cap
+            ) capped
+            """, nativeQuery = true)
+    long countFunctionCodeExcludingSessionCapped(
+            @Param("protocol") String protocol,
+            @Param("functionCode") String functionCode,
+            @Param("excludeSession") String excludeSession,
+            @Param("cap") int cap
+    );
+
+    /**
      * Passive asset discovery: per (device-ip, protocol) aggregates, one view
      * treating the IP as the destination (responder/slave) and one as the source
      * (initiator/master). Rows: [ip, protocol, count, firstSeen, lastSeen].

@@ -31,7 +31,6 @@ import java.time.LocalDateTime;
 @Table(name = "dpi_events", indexes = {
         @Index(name = "idx_dpi_events_time", columnList = "event_time"),
         @Index(name = "idx_dpi_events_src_dst", columnList = "source_ip, destination_ip"),
-        @Index(name = "idx_dpi_events_protocol", columnList = "protocol"),
         @Index(name = "idx_dpi_events_function", columnList = "protocol, function_code"),
         @Index(name = "idx_dpi_events_session", columnList = "pcap_session_id")
 })

@@ -698,7 +698,10 @@ const Dashboard: React.FC = () => {
         const MAX_WAIT_MS = 30 * 60 * 1000;   // 30-min safety cap on polling
         // eslint-disable-next-line no-constant-condition
         while (true) {
-          await new Promise((r) => setTimeout(r, 2000));
+          // Poll quickly at first so a small capture (parsed in a second or
+          // two) shows its result without waiting out a full 2s tick; back off
+          // to 2s for long multi-window parses.
+          await new Promise((r) => setTimeout(r, Date.now() - startedAt < 15000 ? 750 : 2000));
           let s: any;
           try {
             const statusRes = await api.get(`/api/upload/pcap/status/${jobId}`, { timeout: 30000 });
