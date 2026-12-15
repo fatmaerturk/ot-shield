@@ -45,6 +45,15 @@ public class TTPAnalysisService {
      *  instantly; only the very first call (before the scheduler has run) computes. */
     public Map<String, Object> buildTTPReport() {
         Map<String, Object> c = cachedReport;
+        return (c != null) ? c : ensureReport();
+    }
+
+    /** Cold path: if another thread (startup warm-up / scheduler) is already
+     *  building the snapshot, wait for it and reuse it instead of recomputing
+     *  the whole report a second time (measured: an Executive load during
+     *  warm-up paid 2.8s for exactly that duplicate build). */
+    private synchronized Map<String, Object> ensureReport() {
+        Map<String, Object> c = cachedReport;
         return (c != null) ? c : refreshReport();
     }
 
@@ -55,7 +64,7 @@ public class TTPAnalysisService {
     public String buildTTPReportJson() {
         String j = cachedReportJson;
         if (j != null) return j;
-        refreshReport();
+        ensureReport();
         return cachedReportJson;
     }
 
