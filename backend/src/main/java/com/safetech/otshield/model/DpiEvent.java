@@ -36,8 +36,9 @@ import java.time.LocalDateTime;
 })
 public class DpiEvent {
 
+    /** Time-ordered UUIDv7 (not random v4): keeps inserts on hot pkey pages. */
     @Id
-    @GeneratedValue(strategy = GenerationType.UUID)
+    @com.safetech.otshield.model.id.UuidV7Id
     private String id;
 
     /** When the packet was captured (pcap timestamp, not ingest time). */
