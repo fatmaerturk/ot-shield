@@ -100,10 +100,18 @@ public class DpiAnomalyRuleEngine {
         // fine for now).
         Set<String> seen = new HashSet<>();
         int persisted = 0;
+        int linked = 0;
         for (AnomalyDTO dto : produced) {
             String key = dedupKey(dto);
             if (!seen.add(key)) continue;
             try {
+                // Across uploads: the same evidence ingested again (same pcap
+                // re-uploaded) links the existing anomaly to this session
+                // instead of creating a copy.
+                if (anomalyService.linkExistingDpiDuplicate(dto).isPresent()) {
+                    linked++;
+                    continue;
+                }
                 anomalyService.createAnomaly(dto);
                 persisted++;
             } catch (Exception ex) {
@@ -111,8 +119,8 @@ public class DpiAnomalyRuleEngine {
             }
         }
 
-        log.info("DPI anomaly engine: session {} produced {} raw / {} persisted anomalies from {} events",
-                pcapSessionId, produced.size(), persisted, batch.size());
+        log.info("DPI anomaly engine: session {} produced {} raw / {} new / {} already-recorded (linked) anomalies from {} events",
+                pcapSessionId, produced.size(), persisted, linked, batch.size());
         return persisted;
     }
 

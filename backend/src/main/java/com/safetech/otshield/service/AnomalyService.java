@@ -54,6 +54,55 @@ public class AnomalyService {
         return anomalyMapper.toDto(savedAnomaly);
     }
 
+    /**
+     * Cross-upload de-duplication for DPI rule-engine anomalies.
+     *
+     * <p>If an anomaly already exists for the same rule, conduit (src/dst),
+     * protocol, function code and the same capture timestamp of the first
+     * offending packet, the "new" one is the same evidence ingested again (the
+     * same pcap re-uploaded, or an overlapping capture of the same traffic).
+     * Instead of creating a copy, the existing anomaly is linked to this upload
+     * by adding its {@code pcap_session:<id>} indicator, so the upload's
+     * capture-scoped views still list it. A genuinely new occurrence of the same
+     * attack has a different capture timestamp and is still raised as new.
+     *
+     * @return the existing anomaly's id if it was linked, or empty if none matched
+     */
+    public Optional<String> linkExistingDpiDuplicate(AnomalyDTO dto) {
+        if (dto == null || dto.getIndicators() == null || dto.getSourceIp() == null
+                || dto.getDestinationIp() == null || dto.getDetectedAt() == null) {
+            return Optional.empty();
+        }
+        String ruleInd = null, fcInd = null, sessionInd = null;
+        for (String ind : dto.getIndicators()) {
+            if (ind == null) continue;
+            if (ind.startsWith("rule:")) ruleInd = ind;
+            else if (ind.startsWith("function_code:")) fcInd = ind;
+            else if (ind.startsWith("pcap_session:")) sessionInd = ind;
+        }
+        if (ruleInd == null) return Optional.empty();
+
+        for (Anomaly existing : anomalyRepository.findDpiDuplicateCandidates(
+                dto.getSourceIp(), dto.getDestinationIp(), dto.getDetectedAt(), ruleInd)) {
+            if (!java.util.Objects.equals(existing.getProtocol(), dto.getProtocol())) continue;
+            List<String> inds = existing.getIndicators() != null ? existing.getIndicators() : List.of();
+            String existingFc = inds.stream().filter(s -> s != null && s.startsWith("function_code:"))
+                    .findFirst().orElse(null);
+            if (!java.util.Objects.equals(existingFc, fcInd)) continue;
+
+            if (sessionInd != null && !inds.contains(sessionInd)) {
+                List<String> updated = new ArrayList<>(inds);
+                updated.add(sessionInd);
+                existing.setIndicators(updated);
+                anomalyRepository.save(existing);
+            }
+            log.info("DPI anomaly '{}' already recorded as {} (same evidence re-ingested); linked to {}",
+                    dto.getTitle(), existing.getId(), sessionInd);
+            return Optional.of(existing.getId());
+        }
+        return Optional.empty();
+    }
+
     public Optional<AnomalyDTO> getAnomalyById(String id) {
         log.debug("Fetching anomaly by ID: {}", id);
         return anomalyRepository.findById(id)

@@ -74,6 +74,21 @@ public interface AnomalyRepository extends JpaRepository<Anomaly, String> {
     @Query("SELECT a FROM Anomaly a JOIN a.indicators i WHERE i IN :indicators")
     List<Anomaly> findByIndicatorsIn(@Param("indicators") List<String> indicators);
 
+    /**
+     * Candidate earlier copies of a DPI-engine anomaly: same conduit, same
+     * capture timestamp of the first offending packet and same {@code rule:<id>}
+     * indicator. Callers narrow further on protocol / function code.
+     */
+    @Query("""
+            SELECT DISTINCT a FROM Anomaly a JOIN a.indicators i
+            WHERE a.sourceIp = :sourceIp AND a.destinationIp = :destinationIp
+              AND a.detectedAt = :detectedAt AND i = :ruleIndicator
+            """)
+    List<Anomaly> findDpiDuplicateCandidates(@Param("sourceIp") String sourceIp,
+                                             @Param("destinationIp") String destinationIp,
+                                             @Param("detectedAt") LocalDateTime detectedAt,
+                                             @Param("ruleIndicator") String ruleIndicator);
+
     // Complex queries with pagination
     Page<Anomaly> findByStatus(Anomaly.AnomalyStatus status, Pageable pageable);
     Page<Anomaly> findBySeverity(Anomaly.AnomalySeverity severity, Pageable pageable);
