@@ -52,9 +52,43 @@ public class DecoyController {
     }
 
     /** Predictive placement: attack paths to crown jewels + recommended decoy choke-points. */
+    // Attack-path graph cache. Its inputs (DPI connection rollup, decoy fleet,
+    // asset inventory) refresh at most every ~60s, and a rebuild cost ~450ms on
+    // each Decoy page load (API timing log). Served from a 60s snapshot; past it,
+    // the last snapshot is returned while one background rebuild runs. The
+    // rebuild goes through the service proxy, so it keeps its transaction.
+    private static final long ATTACK_PATHS_TTL_MS = 60_000;
+    private volatile Map<String, Object> attackPathsCache;
+    private volatile long attackPathsCacheAt;
+    private final java.util.concurrent.atomic.AtomicBoolean attackPathsRefreshing =
+            new java.util.concurrent.atomic.AtomicBoolean(false);
+
     @GetMapping("/attack-paths")
     public ResponseEntity<Map<String, Object>> attackPaths() {
-        return ResponseEntity.ok(attackPathService.buildAttackPaths());
+        Map<String, Object> cached = attackPathsCache;
+        if (cached == null) {
+            synchronized (this) {
+                cached = attackPathsCache;
+                if (cached == null) {
+                    cached = attackPathService.buildAttackPaths();
+                    attackPathsCache = cached;
+                    attackPathsCacheAt = System.currentTimeMillis();
+                }
+            }
+        } else if (System.currentTimeMillis() - attackPathsCacheAt >= ATTACK_PATHS_TTL_MS
+                && attackPathsRefreshing.compareAndSet(false, true)) {
+            java.util.concurrent.CompletableFuture.runAsync(() -> {
+                try {
+                    attackPathsCache = attackPathService.buildAttackPaths();
+                    attackPathsCacheAt = System.currentTimeMillis();
+                } catch (Exception ignored) {
+                    /* keep serving the last snapshot */
+                } finally {
+                    attackPathsRefreshing.set(false);
+                }
+            });
+        }
+        return ResponseEntity.ok(cached);
     }
 
     // ---------- Adaptive (self-healing) deception ----------

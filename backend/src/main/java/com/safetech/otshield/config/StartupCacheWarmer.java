@@ -43,7 +43,10 @@ public class StartupCacheWarmer {
     private final com.safetech.otshield.controller.PcapController pcap;
     private final com.safetech.otshield.service.decoy.DecoyService decoy;
 
-    public StartupCacheWarmer(com.safetech.otshield.service.decoy.DecoyService decoy,ObjectProvider<TTPAnalysisService> ttp,
+    private final com.safetech.otshield.controller.DecoyController decoyController;
+
+    public StartupCacheWarmer(com.safetech.otshield.controller.DecoyController decoyController,
+                              com.safetech.otshield.service.decoy.DecoyService decoy,ObjectProvider<TTPAnalysisService> ttp,
                               NIS2ComplianceService nis2,
                               IEC62443ComplianceService iec62443,
                               HoneypotLogService honeypot,
@@ -60,6 +63,7 @@ public class StartupCacheWarmer {
         this.threatIntel = threatIntel;
         this.pcap = pcap;
         this.decoy = decoy;
+        this.decoyController = decoyController;
     }
 
     @EventListener(ApplicationReadyEvent.class)
@@ -81,6 +85,12 @@ public class StartupCacheWarmer {
             threatIntel.refreshAttackersCache();
         });
         jobs.put("pcapInterfaces", pcap::getNetworkInterfaces);                   // 733ms
+        // Decoy page: attack-path graph (449ms) + the shared probe snapshot that
+        // recommendations / segment-plan / asset-coverage read (200-260ms each).
+        jobs.put("decoyPage", () -> {
+            decoyController.attackPaths();
+            decoyController.recommendations();
+        });
 
         AtomicInteger n = new AtomicInteger();
         // At most 4 in parallel so warm-up never holds more than 4 of the 10

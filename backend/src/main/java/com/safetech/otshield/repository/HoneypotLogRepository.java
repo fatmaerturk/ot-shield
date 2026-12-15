@@ -42,6 +42,22 @@ public interface HoneypotLogRepository extends JpaRepository<HoneypotLog, Long> 
     /** Bounded most-recent fetch for snapshot computations (e.g. NIS2 posture)
      *  so we don't hydrate the entire honeypot_logs table on every request. */
     List<HoneypotLog> findTop8000ByOrderByTimestampDesc();
+
+    /** Light projection: only the 4 columns the per-protocol probe counts and
+     *  the internal-noise filter need - no TEXT columns hydrated. */
+    interface ProtocolProbeRow {
+        String getProtocol();
+        String getSourceIp();
+        String getCountry();
+        String getDecoySource();
+    }
+
+    /** Same "most recent N" window as {@link #findTop8000ByOrderByTimestampDesc()}
+     *  (pass PageRequest.of(0, 8000)), projected to {@link ProtocolProbeRow}. */
+    @org.springframework.data.jpa.repository.Query(
+        "SELECT h.protocol AS protocol, h.sourceIp AS sourceIp, h.country AS country, "
+      + "h.decoySource AS decoySource FROM HoneypotLog h ORDER BY h.timestamp DESC")
+    List<ProtocolProbeRow> findRecentProtocolProbeRows(org.springframework.data.domain.Pageable pageable);
     
     List<HoneypotLog> findBySourceIpOrderByTimestampDesc(String sourceIp);
     

@@ -42,6 +42,62 @@ public class DecoyRecommendationService {
         this.alertRepo = alertRepo;
     }
 
+    // --- Shared probe telemetry -------------------------------------------------
+    // recommendations / segment-plan / asset-coverage are fetched in parallel by
+    // the Decoy page and each used to hydrate the latest 8000 HoneypotLog
+    // entities (TEXT columns and all) just to count probes per protocol -
+    // ~200-260ms each, three times per page load. They now share one cached,
+    // noise-filtered list of (protocol, sourceIp) from a 4-column projection of
+    // the same window. 60s TTL (the decoy fabric itself refreshes every 60s);
+    // past it, the last snapshot is served while one background refresh runs.
+    private record Probe(String protocol, String sourceIp) {}
+    private static final long PROBES_TTL_MS = 60_000;
+    private static final int PROBES_WINDOW = 8000;
+    private volatile List<Probe> probesCache;
+    private volatile long probesCacheAt;
+    private final java.util.concurrent.atomic.AtomicBoolean probesRefreshing =
+            new java.util.concurrent.atomic.AtomicBoolean(false);
+
+    /** Latest-8000 honeypot probes (internal noise removed), protocol canonicalised. */
+    private List<Probe> recentProbes() {
+        List<Probe> cached = probesCache;
+        if (cached == null) return loadProbesOnce();
+        if (System.currentTimeMillis() - probesCacheAt >= PROBES_TTL_MS
+                && probesRefreshing.compareAndSet(false, true)) {
+            java.util.concurrent.CompletableFuture.runAsync(() -> {
+                try { refreshProbes(); }
+                catch (Exception ignored) { /* keep serving the last snapshot */ }
+                finally { probesRefreshing.set(false); }
+            });
+        }
+        return cached;
+    }
+
+    /** Cold start: the three parallel callers build it once, not three times. */
+    private synchronized List<Probe> loadProbesOnce() {
+        List<Probe> cached = probesCache;
+        return cached != null ? cached : refreshProbes();
+    }
+
+    private List<Probe> refreshProbes() {
+        List<Probe> out = new ArrayList<>();
+        try {
+            for (HoneypotLogRepository.ProtocolProbeRow r :
+                    honeypotRepo.findRecentProtocolProbeRows(PageRequest.of(0, PROBES_WINDOW))) {
+                if (HoneypotLogService.isInternalNoise(r.getSourceIp(), r.getCountry(), r.getDecoySource())) continue;
+                out.add(new Probe(canon(r.getProtocol()), r.getSourceIp()));
+            }
+        } catch (Exception e) {
+            List<Probe> prev = probesCache;
+            if (prev != null) return prev;   // keep the last good snapshot
+            return out;
+        }
+        List<Probe> snapshot = Collections.unmodifiableList(out);
+        probesCache = snapshot;
+        probesCacheAt = System.currentTimeMillis();
+        return snapshot;
+    }
+
     /** Canonical ICS protocol → suggested decoy persona (vendor/model/port). */
     private record Persona(String protocol, String vendor, String model, int port) {}
 
@@ -102,12 +158,11 @@ public class DecoyRecommendationService {
         Map<String, Integer> attackCount = new HashMap<>();
         Map<String, Set<String>> attackers = new HashMap<>();
         try {
-            for (HoneypotLog l : honeypotRepo.findTop8000ByOrderByTimestampDesc()) {
-                if (HoneypotLogService.isInternalNoise(l)) continue;
-                String p = canon(l.getProtocol());
+            for (Probe l : recentProbes()) {
+                String p = l.protocol();
                 if (p == null) continue;
                 attackCount.merge(p, 1, Integer::sum);
-                if (l.getSourceIp() != null) attackers.computeIfAbsent(p, k -> new HashSet<>()).add(l.getSourceIp());
+                if (l.sourceIp() != null) attackers.computeIfAbsent(p, k -> new HashSet<>()).add(l.sourceIp());
             }
         } catch (Exception ignored) { }
 
@@ -221,9 +276,8 @@ public class DecoyRecommendationService {
         // Protocols actually probed on the wire, and protocols already mirrored.
         Map<String, Integer> attackCount = new HashMap<>();
         try {
-            for (HoneypotLog l : honeypotRepo.findTop8000ByOrderByTimestampDesc()) {
-                if (HoneypotLogService.isInternalNoise(l)) continue;
-                String p = canon(l.getProtocol());
+            for (Probe l : recentProbes()) {
+                String p = l.protocol();
                 if (p != null) attackCount.merge(p, 1, Integer::sum);
             }
         } catch (Exception ignored) { }
@@ -335,12 +389,11 @@ public class DecoyRecommendationService {
         Map<String, Integer> attackCount = new HashMap<>();
         Map<String, Set<String>> attackers = new HashMap<>();
         try {
-            for (HoneypotLog l : honeypotRepo.findTop8000ByOrderByTimestampDesc()) {
-                if (HoneypotLogService.isInternalNoise(l)) continue;
-                String p = canon(l.getProtocol());
+            for (Probe l : recentProbes()) {
+                String p = l.protocol();
                 if (p == null) continue;
                 attackCount.merge(p, 1, Integer::sum);
-                if (l.getSourceIp() != null) attackers.computeIfAbsent(p, k -> new HashSet<>()).add(l.getSourceIp());
+                if (l.sourceIp() != null) attackers.computeIfAbsent(p, k -> new HashSet<>()).add(l.sourceIp());
             }
         } catch (Exception ignored) { }
 
