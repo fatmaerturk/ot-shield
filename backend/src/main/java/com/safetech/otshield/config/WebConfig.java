@@ -16,4 +16,10 @@ public class WebConfig implements WebMvcConfigurer {
                 .allowCredentials(true)
                 .maxAge(3600);
     }
+
+    @Override
+    public void addInterceptors(org.springframework.web.servlet.config.annotation.InterceptorRegistry registry) {
+        // Phase stamps for the Decoy page timing breakdown (DecoyRequestTiming).
+        registry.addInterceptor(new DecoyRequestTiming.Interceptor()).addPathPatterns("/api/decoy/**");
+    }
 } 

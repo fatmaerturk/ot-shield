@@ -56,15 +56,37 @@ public class RequestTimingFilter extends OncePerRequestFilter {
         return uri == null || !(uri.startsWith("/api/") || uri.startsWith("/pcap/"));
     }
 
+    private final org.springframework.beans.factory.ObjectProvider<com.safetech.otshield.service.decoy.DecoyService> decoyProvider;
+
+    public RequestTimingFilter(
+            org.springframework.beans.factory.ObjectProvider<com.safetech.otshield.service.decoy.DecoyService> decoyProvider) {
+        this.decoyProvider = decoyProvider;
+    }
+
     @Override
     protected void doFilterInternal(HttpServletRequest request, HttpServletResponse response,
                                     FilterChain chain) throws ServletException, IOException {
         long start = System.nanoTime();
+        // Decoy endpoints get a per-phase breakdown (see DecoyRequestTiming).
+        boolean decoy = DecoyRequestTiming.applies(request);
+        com.safetech.otshield.service.decoy.DecoyService decoySvc =
+                decoy ? DecoyRequestTiming.resolve(decoyProvider) : null;
+        DecoyRequestTiming.CountingResponse counting = null;
+        if (decoy) {
+            DecoyRequestTiming.begin(request, start, decoySvc);
+            counting = new DecoyRequestTiming.CountingResponse(response);
+        }
         try {
-            chain.doFilter(request, response);
+            chain.doFilter(request, counting != null ? counting : response);
         } finally {
-            long ms = (System.nanoTime() - start) / 1_000_000;
+            long end = System.nanoTime();
+            long ms = (end - start) / 1_000_000;
             String key = request.getMethod() + " " + normalise(request.getRequestURI());
+            if (decoy) {
+                try {
+                    DecoyRequestTiming.end(request, response, end, key, counting.bytes(), decoySvc);
+                } catch (Exception ignored) { /* diagnostics must never break a response */ }
+            }
             AtomicLong[] s = stats.computeIfAbsent(key,
                     k -> new AtomicLong[]{new AtomicLong(), new AtomicLong(), new AtomicLong()});
             s[0].incrementAndGet();

@@ -105,7 +105,26 @@ public class DecoyService {
      * engagements; others still appear on the Attack Intelligence page. Decoy
      * instance counters are recomputed from the real engagements afterwards.
      */
+    // Diagnostics for the Decoy request timing (config/DecoyRequestTiming):
+    // whether a rebuild is in progress, and how long the last one took.
+    private volatile boolean rebuilding;
+    private volatile long lastRebuildMs = -1;
+
+    public boolean isRebuilding() { return rebuilding; }
+    public long getLastRebuildMs() { return lastRebuildMs; }
+
     private synchronized void injectRealEngagements() {
+        rebuilding = true;
+        long t0 = System.nanoTime();
+        try {
+            doInjectRealEngagements();
+        } finally {
+            lastRebuildMs = (System.nanoTime() - t0) / 1_000_000;
+            rebuilding = false;
+        }
+    }
+
+    private void doInjectRealEngagements() {
         if (honeypotRepo == null) return;
         // Build into fresh maps and swap at the end. The old code cleared the live
         // maps BEFORE the multi-second full-table read below, so for that whole
