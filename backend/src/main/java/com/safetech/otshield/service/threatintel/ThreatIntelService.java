@@ -244,12 +244,29 @@ public class ThreatIntelService {
     private final java.util.concurrent.ConcurrentHashMap<String, CachedDetail> detailCache =
         new java.util.concurrent.ConcurrentHashMap<>();
 
-    /** Full intel detail for a single attacker (cached per IP ~60s). */
+    // IPs whose stale detail is being rebuilt in the background right now.
+    private final Set<String> detailRefreshing = java.util.concurrent.ConcurrentHashMap.newKeySet();
+
+    /** Full intel detail for a single attacker (cached per IP ~60s; past that the
+     *  last detail is served while one background rebuild runs). */
     public AttackerIntelDetailDTO getAttackerDetail(String ip) {
         if (ip == null) return null;
         long now = System.currentTimeMillis();
         CachedDetail c = detailCache.get(ip);
-        if (c != null && (now - c.at()) < DETAIL_TTL_MS) {
+        if (c != null) {
+            if ((now - c.at()) >= DETAIL_TTL_MS && detailRefreshing.add(ip)) {
+                java.util.concurrent.CompletableFuture.runAsync(() -> {
+                    try {
+                        AttackerIntelDetailDTO fresh = computeAttackerDetail(ip);
+                        if (fresh != null) detailCache.put(ip, new CachedDetail(fresh, System.currentTimeMillis()));
+                        else detailCache.remove(ip);   // attacker aged out of the fabric
+                    } catch (Exception ignored) {
+                        /* keep serving the last detail */
+                    } finally {
+                        detailRefreshing.remove(ip);
+                    }
+                });
+            }
             return c.detail();
         }
         AttackerIntelDetailDTO fresh = computeAttackerDetail(ip);
@@ -304,15 +321,45 @@ public class ThreatIntelService {
     /** List of campaign clusters across all attackers (cached ~60s, matching the
      *  decoy fabric's own refresh cadence - the result is byte-for-byte the same
      *  as recomputing within that window). */
+    // Past the TTL the last clustering is served and one background rebuild runs
+    // (stale-while-revalidate). Measured 2026-12-17: with a plain TTL, the first
+    // attacker selection after >60s idle paid the whole clustering on its own
+    // request (attacker detail 1377ms vs ~9ms warm), because every detail
+    // looks up its campaigns here.
+    private final java.util.concurrent.atomic.AtomicBoolean campaignsRefreshing =
+        new java.util.concurrent.atomic.AtomicBoolean(false);
+
     public List<CampaignClusterDTO> listCampaigns() {
-        long now = System.currentTimeMillis();
         List<CampaignClusterDTO> cached = cachedCampaigns;
-        if (cached != null && (now - cachedCampaignsAt) < CAMPAIGNS_TTL_MS) {
-            return cached;
+        if (cached == null) {
+            return loadCampaignsOnce();
         }
+        if ((System.currentTimeMillis() - cachedCampaignsAt) >= CAMPAIGNS_TTL_MS
+                && campaignsRefreshing.compareAndSet(false, true)) {
+            java.util.concurrent.CompletableFuture.runAsync(() -> {
+                try {
+                    refreshCampaignsCache();
+                } catch (Exception ignored) {
+                    /* keep serving the last snapshot; next access retries */
+                } finally {
+                    campaignsRefreshing.set(false);
+                }
+            });
+        }
+        return cached;
+    }
+
+    /** Cold start: concurrent first callers build the clustering once. */
+    private synchronized List<CampaignClusterDTO> loadCampaignsOnce() {
+        List<CampaignClusterDTO> cached = cachedCampaigns;
+        return cached != null ? cached : refreshCampaignsCache();
+    }
+
+    /** Rebuild and store the campaign clustering (also used by the startup warm-up). */
+    public List<CampaignClusterDTO> refreshCampaignsCache() {
         List<CampaignClusterDTO> fresh = computeCampaigns();
         cachedCampaigns = fresh;
-        cachedCampaignsAt = now;
+        cachedCampaignsAt = System.currentTimeMillis();
         return fresh;
     }
 

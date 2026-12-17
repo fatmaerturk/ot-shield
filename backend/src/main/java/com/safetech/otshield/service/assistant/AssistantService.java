@@ -409,8 +409,35 @@ public class AssistantService {
         return ctx.toString();
     }
 
+    // /api/assistant/health is polled by the UI; each call pinged Ollama live,
+    // and after long idle that ping took 2.2s (measured 2026-12-17) while
+    // blocking the page. Cache the answer 30s; past that, serve the last known
+    // state and re-ping in the background. Only the very first call blocks.
+    private static final long READY_TTL_MS = 30_000L;
+    private volatile Boolean readyCache;
+    private volatile long readyCacheAt;
+    private final java.util.concurrent.atomic.AtomicBoolean readyRefreshing =
+            new java.util.concurrent.atomic.AtomicBoolean(false);
+
     public boolean isReady() {
-        return ollamaClient.ping();
+        Boolean cached = readyCache;
+        if (cached == null) {
+            return refreshReady();
+        }
+        if (System.currentTimeMillis() - readyCacheAt >= READY_TTL_MS
+                && readyRefreshing.compareAndSet(false, true)) {
+            java.util.concurrent.CompletableFuture.runAsync(() -> {
+                try { refreshReady(); } finally { readyRefreshing.set(false); }
+            });
+        }
+        return cached;
+    }
+
+    private boolean refreshReady() {
+        boolean up = ollamaClient.ping();   // never throws; false on any failure
+        readyCache = up;
+        readyCacheAt = System.currentTimeMillis();
+        return up;
     }
 
     public int knowledgeBaseSize() {

@@ -83,6 +83,7 @@ public class StartupCacheWarmer {
         jobs.put("threatIntelAttackers", () -> {                                  // 824ms
             decoy.refreshLiveEngagements();
             threatIntel.refreshAttackersCache();
+            threatIntel.refreshCampaignsCache();   // every attacker detail reads it
         });
         jobs.put("pcapInterfaces", pcap::getNetworkInterfaces);                   // 733ms
         // Decoy page: attack-path graph (449ms) + the shared probe snapshot that
