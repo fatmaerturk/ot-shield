@@ -42,6 +42,7 @@ import java.util.concurrent.atomic.AtomicBoolean;
 public class DpiSummaryService {
 
     private static final String TABLE = "dpi_connection_summary";
+    private static final String META_TABLE = "dpi_connection_summary_meta";
 
     private final JdbcTemplate jdbc;
 
@@ -131,6 +132,15 @@ public class DpiSummaryService {
     }
 
     private void ensureTable() {
+        // One-row record of the dpi_events count the rollup was built from,
+        // written in the same transaction as the rollup itself. Lets a restart
+        // see the rollup is already current instead of redoing the full
+        // GROUP BY (measured 2026-12-17: ~64s over 4.65M rows on every deploy).
+        jdbc.execute(
+            "CREATE TABLE IF NOT EXISTS " + META_TABLE + " (" +
+            "  id               SMALLINT  PRIMARY KEY," +
+            "  built_from_count BIGINT    NOT NULL," +
+            "  built_at         TIMESTAMP NOT NULL)");
         jdbc.execute(
             "CREATE TABLE IF NOT EXISTS " + TABLE + " (" +
             "  source_ip      VARCHAR(64) NOT NULL," +
@@ -146,10 +156,30 @@ public class DpiSummaryService {
     public synchronized void refreshIfChanged() {
         Long total = jdbc.queryForObject("SELECT COUNT(*) FROM dpi_events", Long.class);
         long t = (total == null) ? 0L : total;
+        if (lastBuiltCount < 0) {
+            // First check since boot: adopt the count the stored rollup was built
+            // from, so an unchanged table skips the rebuild across restarts.
+            lastBuiltCount = storedBuiltCount();
+            if (t == lastBuiltCount && !isEmpty()) {
+                log.info("[dpi-summary] rollup already current ({} dpi_events) - startup rebuild skipped", t);
+                return;
+            }
+        }
         if (t == lastBuiltCount && !isEmpty()) return;
-        rebuild();
+        rebuild(t);
         lastBuiltCount = t;
         log.info("[dpi-summary] rebuilt rollup from {} dpi_events", t);
+    }
+
+    /** dpi_events count recorded by the last committed rebuild, or -1 if none. */
+    private long storedBuiltCount() {
+        try {
+            List<Long> rows = jdbc.queryForList(
+                "SELECT built_from_count FROM " + META_TABLE + " WHERE id = 1", Long.class);
+            return rows.isEmpty() || rows.get(0) == null ? -1L : rows.get(0);
+        } catch (Exception e) {
+            return -1L;   // no meta yet -> rebuild as before
+        }
     }
 
     private boolean isEmpty() {
@@ -168,7 +198,7 @@ public class DpiSummaryService {
      * because the auto-configured JpaTransactionManager does not necessarily
      * bind the DataSource for plain JdbcTemplate ops to join.
      */
-    private void rebuild() {
+    private void rebuild(long builtFromCount) {
         jdbc.execute((java.sql.Connection con) -> {
             boolean prevAutoCommit = con.getAutoCommit();
             con.setAutoCommit(false);
@@ -181,6 +211,20 @@ public class DpiSummaryService {
                     "FROM dpi_events " +
                     "WHERE source_ip IS NOT NULL AND destination_ip IS NOT NULL " +
                     "GROUP BY source_ip, destination_ip, protocol");
+                // Recorded atomically with the rollup it describes. Under a
+                // savepoint: if the meta write ever fails, the rollup still
+                // commits and the next boot simply rebuilds as before.
+                java.sql.Savepoint sp = con.setSavepoint();
+                try {
+                    st.executeUpdate(
+                        "INSERT INTO " + META_TABLE + " (id, built_from_count, built_at) " +
+                        "VALUES (1, " + builtFromCount + ", now()) " +
+                        "ON CONFLICT (id) DO UPDATE SET built_from_count = EXCLUDED.built_from_count, " +
+                        "built_at = EXCLUDED.built_at");
+                } catch (java.sql.SQLException metaFail) {
+                    con.rollback(sp);
+                    log.debug("[dpi-summary] could not record build count: {}", metaFail.getMessage());
+                }
                 con.commit();
             } catch (java.sql.SQLException e) {
                 con.rollback();
