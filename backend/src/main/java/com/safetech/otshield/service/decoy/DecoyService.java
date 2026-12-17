@@ -239,6 +239,9 @@ public class DecoyService {
         engagements = newEngagements;
 
         recomputeInstanceStats();
+        // Pre-compute the Decoy page stats for the new fabric here, off the
+        // request path, so the first page load after each rebuild is instant.
+        try { computeStats(); } catch (Exception ignored) { }
     }
 
     /** Recompute decoy instance counters (engagements, active, last-seen, threat)
@@ -755,7 +758,36 @@ public class DecoyService {
         return attackers.get(ip);
     }
 
+    // computeStats() walks every engagement and every event in it (measured
+    // 101-158ms handler time, 2026-12-17). Its inputs only change when the
+    // fabric is rebuilt (new engagements map reference, every 60s) or a decoy
+    // is added/removed/started/stopped (instance signature below). Reuse the
+    // last result while both are unchanged, for at most 60s so the rolling
+    // "last 24h" cutoff never lags more than the fabric itself does.
+    private record StatsSnapshot(Map<String, EngagementDTO> fabric, String instanceSig,
+                                 long at, DecoyStatsDTO stats) {}
+    private static final long STATS_TTL_MS = 60_000L;
+    private volatile StatsSnapshot statsSnapshot;
+
+    private String instanceSignature() {
+        long running = instances.values().stream().filter(d -> d.getStatus() == DecoyStatus.RUNNING).count();
+        return instances.size() + "/" + running;
+    }
+
     public DecoyStatsDTO computeStats() {
+        Map<String, EngagementDTO> fabric = engagements;
+        String sig = instanceSignature();
+        StatsSnapshot snap = statsSnapshot;
+        if (snap != null && snap.fabric() == fabric && snap.instanceSig().equals(sig)
+                && System.currentTimeMillis() - snap.at() < STATS_TTL_MS) {
+            return snap.stats();
+        }
+        DecoyStatsDTO fresh = buildStats(fabric);
+        statsSnapshot = new StatsSnapshot(fabric, sig, System.currentTimeMillis(), fresh);
+        return fresh;
+    }
+
+    private DecoyStatsDTO buildStats(Map<String, EngagementDTO> engagements) {
         DecoyStatsDTO s = new DecoyStatsDTO();
         Instant cutoff = Instant.now().minus(24, ChronoUnit.HOURS);
         long active = engagements.values().stream().filter(e -> e.getStatus() == EngagementStatus.ACTIVE).count();

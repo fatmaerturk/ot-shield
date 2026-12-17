@@ -153,7 +153,62 @@ public class DecoyRecommendationService {
         }
     }
 
+    // --- Result cache for the three Decoy-page lists ---------------------------
+    // Measured 2026-12-17: recommendations 78ms / segment-plan 55ms handler time
+    // on a warm page, mostly the asset inventory read + per-asset work. Their
+    // inputs: the probe snapshot (60s), the asset inventory, and the decoy fleet.
+    // A result is reused while the fleet (ids + status) and the asset count are
+    // unchanged, for at most 60s - so deploying/removing a decoy or new assets
+    // from a pcap upload show up on the very next load, and everything else is
+    // never staler than the probe snapshot it is built from.
+    private record Memo(String inputs, long at, List<Map<String, Object>> value) {}
+    private static final long RESULT_TTL_MS = 60_000L;
+    private final Map<String, Memo> results = new java.util.concurrent.ConcurrentHashMap<>();
+
+    private String inputsKey() {
+        StringBuilder sb = new StringBuilder();
+        try {
+            decoyService.listInstances().stream()
+                .map(d -> d.getId() + ":" + d.getStatus())
+                .sorted()
+                .forEach(s -> sb.append(s).append(','));
+        } catch (Exception e) {
+            sb.append("fleet?");
+        }
+        try {
+            sb.append("|assets=").append(assetRepo.count());
+        } catch (Exception e) {
+            sb.append("|assets=?");
+        }
+        return sb.toString();
+    }
+
+    private List<Map<String, Object>> memoized(String name,
+                                               java.util.function.Supplier<List<Map<String, Object>>> build) {
+        String inputs = inputsKey();
+        Memo m = results.get(name);
+        if (m != null && m.inputs().equals(inputs)
+                && System.currentTimeMillis() - m.at() < RESULT_TTL_MS) {
+            return m.value();
+        }
+        List<Map<String, Object>> v = build.get();
+        results.put(name, new Memo(inputs, System.currentTimeMillis(), v));
+        return v;
+    }
+
     public List<Map<String, Object>> buildRecommendations() {
+        return memoized("recommendations", this::computeRecommendations);
+    }
+
+    public List<Map<String, Object>> buildSegmentPlan() {
+        return memoized("segmentPlan", this::computeSegmentPlan);
+    }
+
+    public List<Map<String, Object>> buildAssetCoverage() {
+        return memoized("assetCoverage", this::computeAssetCoverage);
+    }
+
+    private List<Map<String, Object>> computeRecommendations() {
         // 1. Protocols actually being probed on the wire (real honeypot telemetry).
         Map<String, Integer> attackCount = new HashMap<>();
         Map<String, Set<String>> attackers = new HashMap<>();
@@ -272,7 +327,7 @@ public class DecoyRecommendationService {
      * there - so this turns "Place" from a protocol-wide suggestion into a
      * concrete, topology-aware placement list driven by the real estate.
      */
-    public List<Map<String, Object>> buildSegmentPlan() {
+    private List<Map<String, Object>> computeSegmentPlan() {
         // Protocols actually probed on the wire, and protocols already mirrored.
         Map<String, Integer> attackCount = new HashMap<>();
         try {
@@ -384,7 +439,7 @@ public class DecoyRecommendationService {
      * seen on the fabric? Turns the inventory into the driver of self-configuring
      * deception rather than a generic asset list.
      */
-    public List<Map<String, Object>> buildAssetCoverage() {
+    private List<Map<String, Object>> computeAssetCoverage() {
         // Real attack volume per protocol (from telemetry).
         Map<String, Integer> attackCount = new HashMap<>();
         Map<String, Set<String>> attackers = new HashMap<>();
